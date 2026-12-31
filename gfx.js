@@ -29,14 +29,17 @@ float edge = .1;
 float edge = texture2D(noiT, vWp.xz * .05 + time * .004).r * .22;
 #endif
  gl_FragColor.rgb = mix(vec3(.006, .034, .045) * (1. + edge * 3.), gl_FragColor.rgb, smoothstep(.04, .5, fv - edge * (1. - fv)));`;
-const BUMP = `vec3 bump(vec3 sp, vec3 n, float h, float k, float face) { vec3 sx = dFdx(sp), sy = dFdy(sp); vec3 r1 = cross(sy, n), r2 = cross(n, sx); float det = dot(sx, r1) * face; vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2) * k; vec3 o = abs(det) * n - g; float l = dot(o, o); return l > 1e-20 ? o * inversesqrt(l) : n; }`;
+/* no two people alike: vr picks a clay tone and a dye for the clothes */
+const BUMP = `#define TONE(c) (c * mix(vec3(1.18, 1.16, 1.14), vec3(.36, .28, .25), vVr * vVr))
+ vec3 DYE(vec3 c) { float d = fract(vVr * 7.31); return c * (d < .34 ? vec3(1.) : d < .56 ? vec3(.95, .74, .2) : d < .78 ? vec3(.5, .14, .12) : vec3(.36, .44, .24)); }
+ vec3 bump(vec3 sp, vec3 n, float h, float k, float face) { vec3 sx = dFdx(sp), sy = dFdy(sp); vec3 r1 = cross(sy, n), r2 = cross(n, sx); float det = dot(sx, r1) * face; vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2) * k; vec3 o = abs(det) * n - g; float l = dot(o, o); return l > 1e-20 ? o * inversesqrt(l) : n; }`;
 const mats = []; let LITE = false; const plain = m => { if (LITE) m.defines.LITE = 1; else delete m.defines.LITE; m.needsUpdate = true; };
 function material(o = {}) {
   const { fog = true, ground = false, ...rest } = o, m = new T3.MeshStandardMaterial({ vertexColors: true, side: ground ? T3.FrontSide : T3.DoubleSide, roughness: .85, metalness: 0, ...rest }); m.extensions = { derivatives: true };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, U);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${HEAD}\nattribute vec3 mt; varying vec3 vMt; varying vec3 vWp; varying vec3 vLp; varying vec3 vLn;`)
-      .replace('#include <color_vertex>', 'vColor = color;\n#ifdef USE_INSTANCING_COLOR\nvColor = mix(color, instanceColor * color, mt.y);\n#endif\nvMt = mt;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${HEAD}\nattribute vec3 mt; attribute float vr; varying float vVr; varying vec3 vMt; varying vec3 vWp; varying vec3 vLp; varying vec3 vLn;`)
+      .replace('#include <color_vertex>', 'vColor = color;\n#ifdef USE_INSTANCING_COLOR\nvColor = mix(color, instanceColor * color, mt.y);\n#endif\nvMt = mt; vVr = vr;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vLp = position; vLn = normal; vec3 org = vec3(0.);
         #ifdef USE_INSTANCING
@@ -45,7 +48,7 @@ function material(o = {}) {
         if (mt.x == 3.) { float g = sin(time * 1.6 + org.x * .55 + org.z * .4) * .6 + sin(time * 3.7 + org.x * 1.7 + position.x * 3.) * .25; float b = min(position.y * position.y, 2.2) * .075 * wind; transformed.x += g * b; transformed.z += g * b * .5; }
         if (mt.x == 7.) { float f = time * 5.5 - position.x * 8. + org.x; transformed.z += sin(f) * .055 * wind; transformed.y += cos(f * .8) * .018 * wind; }`)
       .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 wq = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\nwq = instanceMatrix * wq;\n#endif\nvWp = (modelMatrix * wq).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${HEAD}\nvarying vec3 vMt; varying vec3 vWp; varying vec3 vLp; varying vec3 vLn;\n${BUMP}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${HEAD}\nvarying float vVr; varying vec3 vMt; varying vec3 vWp; varying vec3 vLp; varying vec3 vLn;\n${BUMP}`)
       .replace('#include <color_fragment>', ground ? GROUND : SURFACE).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rgh;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = met;')
       .replace('#include <normal_fragment_maps>', '#ifndef LITE\nnormal = bump(-vViewPosition, normal, hgt, 1., faceDirection);\n#endif')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += glo;')
@@ -58,7 +61,7 @@ function material(o = {}) {
 /* each kind of stuff gets its own colour variation, relief, roughness and glow */
 const SURFACE = `diffuseColor.rgb *= vColor; float hgt = 0., rgh = .86, met = 0., cav = 1.; vec3 glo = vec3(0.);
 #ifdef LITE
-{ float K = floor(vMt.x + .5); vec3 an = abs(vLn); vec4 a = texture2D(noiT, (an.y > .7 ? vLp.xz : vec2(vLp.x + vLp.z, vLp.y)) * 1.1); float v = K == 5. ? texture2D(noiT, vec2(atan(vLp.x, vLp.z) * 1.9, vLp.y * .22)).g * 1.3 : a.g * .5 + a.r * .45; diffuseColor.rgb *= .62 + v * .8; if (K == 1.) rgh = .3; if (K == 2.) { diffuseColor.rgb = vec3(.04); glo = vec3(2.6, .9, .14); } if (K == 3.) glo = diffuseColor.rgb * sunC * .13 * vMt.z; if (K == 8.) glo = vec3(1.6, .7, .16) * (.15 + night); }
+{ float K = floor(vMt.x + .5); vec3 an = abs(vLn); vec4 a = texture2D(noiT, (an.y > .7 ? vLp.xz : vec2(vLp.x + vLp.z, vLp.y)) * 1.1); float v = K == 5. ? texture2D(noiT, vec2(atan(vLp.x, vLp.z) * 1.9, vLp.y * .22)).g * 1.3 : a.g * .5 + a.r * .45; diffuseColor.rgb *= .62 + v * .8; if (K == 1.) rgh = .3; if (K == 2.) { diffuseColor.rgb = vec3(.04); glo = vec3(2.6, .9, .14); } if (K == 3.) glo = diffuseColor.rgb * sunC * .13 * vMt.z; if (K == 13.) diffuseColor.rgb = TONE(diffuseColor.rgb); if (K == 14.) diffuseColor.rgb = DYE(diffuseColor.rgb); if (K == 8.) glo = vec3(1.6, .7, .16) * (.15 + night); }
 #else
 { float K = floor(vMt.x + .5); vec3 an = abs(vLn); vec2 q = an.y > max(an.x, an.z) ? vLp.xz : (an.x > an.z ? vLp.zy : vLp.xy); vec4 a = texture2D(noiT, q * .9), b = texture2D(noiT, q * 3.7 + .3); float near = 1. - smoothstep(.012, .05, fwidth(vLp.y) + fwidth(q.x)); vec3 c = diffuseColor.rgb;
  if (K < .5) { float ring = sin(vLp.y * 46. + a.r * 5.) * .5 + .5; hgt = (b.g * .016 + a.r * .02 + ring * .0045 * near * (1. - an.y)); c *= .72 + a.r * .34 + b.g * .22; c = mix(c, c * vec3(.62, .45, .42), smoothstep(.62, .95, b.a) * .4); c = mix(c, c * 1.22 + .02, smoothstep(.62, .85, a.g) * .4); rgh = .74 + b.g * .22; cav = .82 + b.g * .3; }
@@ -72,7 +75,9 @@ const SURFACE = `diffuseColor.rgb *= vColor; float hgt = 0., rgh = .86, met = 0.
  else if (K < 8.5) { float on = .1 + night * 1.; glo = vec3(3.6, 1.55, .35) * on * (.88 + .12 * sin(time * 7. + vWp.x * 9.)); c = mix(vec3(.12, .06, .03), c, .25); rgh = .3; }
  else if (K < 9.5) { float u = an.y > .7 ? vLp.x : vLp.x + vLp.z * 1.0; float row = floor(vLp.y / .125); vec2 g = vec2(fract(u / .27 + mod(row, 2.) * .5), fract(vLp.y / .125)); float m = smoothstep(0., .07, g.x) * smoothstep(1., .93, g.x) * smoothstep(0., .12, g.y) * smoothstep(1., .88, g.y); if (an.y > .7) m = 1.; float tone = fract(sin(dot(vec2(floor(u / .27 + mod(row, 2.) * .5), row), vec2(12.9, 78.2))) * 437.5); c = mix(vec3(.62, .46, .3), c * (.66 + tone * .55) * (.8 + b.g * .4), mix(.82, m, near)); hgt = m * .018 * near + b.g * .012; cav = mix(.72, 1., mix(.9, m, near)); rgh = .9; }
  else if (K < 10.5) { c *= .55 + a.r * .5 + b.g * .3; hgt = (1. - a.b) * -.018 + b.g * .035 + a.r * .03; cav = .74 + b.g * .4; rgh = .8; c = mix(c, vec3(.2, .27, .08), smoothstep(.6, .85, a.r) * max(vLn.y, 0.) * .55); }
- else if (K < 11.5) { c *= .55 + b.g * .8; hgt = b.g * .05; rgh = .98; } else { c *= .9 + b.g * .15; rgh = .35; } diffuseColor.rgb = c; }
+ else if (K < 11.5) { c *= .55 + b.g * .8; hgt = b.g * .05; rgh = .98; } else if (K < 12.5) { c *= .82 + b.g * .3; rgh = .38; }
+ else if (K < 13.5) { c = TONE(c); c *= .86 + a.r * .16 + b.g * .1; hgt = b.g * .004 + a.r * .006; rgh = .5; }
+ else { if (K < 14.5) c = DYE(c); float wv = sin(vLp.x * 210.) * sin(vLp.y * 210.); c *= .8 + a.r * .3 + wv * .07 * near; hgt = wv * .0012 * near + a.r * .01; rgh = .93; } diffuseColor.rgb = c; }
 #endif
 `;
 /* ground: colour attribute holds weights (dry, sand, wet); worn paths come from wearT */
@@ -82,10 +87,10 @@ const GROUND = `float hgt = 0., rgh = .96, met = 0., cav = 1.; vec3 glo = vec3(0
 #else
 { vec2 p = vWp.xz; vec4 a = texture2D(noiT, p * .021), b = texture2D(noiT, p * .13 + .4), c = texture2D(noiT, p * .61), e = texture2D(noiT, p * 1.9 + .17); float wear = texture2D(wearT, p / fogN).r; vec3 w = vColor;
  vec3 gr = mix(vec3(.062, .135, .03), vec3(.17, .25, .06), clamp(b.r * .8 + a.r * .5 - .2, 0., 1.)); gr *= .72 + c.g * .4 + e.g * .2; gr = mix(gr, vec3(.3, .27, .1), smoothstep(.62, .9, a.r) * .5);
- float cr = smoothstep(.02, .14, c.b); vec3 dr = mix(vec3(.5, .27, .115), vec3(.72, .45, .2), b.r) * (.82 + e.g * .32) * mix(.8, 1., cr); vec3 sd = mix(vec3(.74, .53, .29), vec3(.93, .74, .46), b.r) * (.84 + e.g * .3) * (.94 + .1 * sin((p.x + b.r * 3.) * 5. + p.y * 9.)); vec3 pa = vec3(.62, .38, .185) * (.74 + c.g * .36 + e.g * .18);
+ float cr = smoothstep(.02, .14, c.b); vec3 dr = mix(vec3(.5, .27, .115), vec3(.72, .45, .2), b.r) * (.82 + e.g * .32) * mix(.92, 1., cr); vec3 sd = mix(vec3(.74, .53, .29), vec3(.93, .74, .46), b.r) * (.84 + e.g * .3) * (.94 + .1 * sin((p.x + b.r * 3.) * 5. + p.y * 9.)); vec3 pa = vec3(.62, .38, .185) * (.74 + c.g * .36 + e.g * .18);
  float kd = smoothstep(.32, .68, w.r + (c.r - .5) * .55), kp = smoothstep(.3, .62, wear + (c.g - .5) * .42), ks = smoothstep(.35, .65, w.g + (b.r - .5) * .3);
  vec3 col = mix(mix(gr, dr, kd), pa, kp * (1. - ks * .5)); col = mix(col, sd, ks); float stone = smoothstep(.74, .9, c.r) * (1. - ks); col = mix(col, vec3(.42, .36, .3), stone * .5 * max(kd, kp));
- float fd = 1. - smoothstep(.015, .06, fwidth(p.x) + fwidth(p.y)); hgt = b.g * .09 + c.g * .035 * fd + mix(0., (1. - cr) * -.02, kd * (1. - ks)) * fd; cav = .88 + c.g * .2; float wet = smoothstep(.0, .55, w.b); float cz = texture2D(noiT, p * .34 + vec2(time * .02, time * .013)).a * texture2D(noiT, p * .29 - vec2(time * .016, time * .021)).a; col = mix(col, col * vec3(.5, .56, .5), wet); glo = vec3(.5, .9, .75) * pow(cz, 5.) * smoothstep(.45, .8, w.b) * .9 * (1. - night); rgh = mix(.97, .5, wet); diffuseColor.rgb = col; }
+ float fd = 1. - smoothstep(.015, .06, fwidth(p.x) + fwidth(p.y)); hgt = b.g * .09 + c.g * .035 * fd + mix(0., (1. - cr) * -.005, kd * (1. - ks)) * fd; cav = .88 + c.g * .2; float wet = smoothstep(.0, .55, w.b); float cz = texture2D(noiT, p * .34 + vec2(time * .02, time * .013)).a * texture2D(noiT, p * .29 - vec2(time * .016, time * .021)).a; col = mix(col, col * vec3(.5, .56, .5), wet); glo = vec3(.5, .9, .75) * pow(cz, 5.) * smoothstep(.45, .8, w.b) * .9 * (1. - night); rgh = mix(.97, .5, wet); diffuseColor.rgb = col; }
 #endif
 `;
 

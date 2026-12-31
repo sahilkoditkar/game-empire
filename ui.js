@@ -25,12 +25,12 @@ function setTier(n) {
 function applyGfx() { setTier(gfx === 'high' ? 0 : gfx === 'light' ? 3 : +(store.get('tier') || 0)); }
 let lush = true; const mat = Gfx.material(), white = new T3.Color('#ffffff'), team = Art.TEAMS.map(t => Art.lin(t.c)), tint = {}; const col = c => tint[c] || (tint[c] = Art.lin(c));
 class Pool {
-  constructor(geo, cap, shadow = true, m = mat) { this.m = new T3.InstancedMesh(geo, m, cap); this.m.instanceColor = new T3.InstancedBufferAttribute(new Float32Array(cap * 3), 3); this.m.frustumCulled = false; this.m.castShadow = shadow; this.m.receiveShadow = shadow; this.cap = cap; this.n = 0; scene.add(this.m); }
-  add(mx, c) { if (this.n >= this.cap) return; this.m.setMatrixAt(this.n, mx); this.m.instanceColor.setXYZ(this.n, c.r, c.g, c.b); this.n++; }
-  flush() { this.m.count = this.n; this.m.visible = this.n > 0; this.m.instanceMatrix.needsUpdate = true; this.m.instanceColor.needsUpdate = true; this.n = 0; }
+  constructor(geo, cap, shadow = true, m = mat, vary = false) { if (vary) { geo = geo.clone(); geo.setAttribute('vr', this.v = new T3.InstancedBufferAttribute(new Float32Array(cap), 1)); } this.m = new T3.InstancedMesh(geo, m, cap); this.m.instanceColor = new T3.InstancedBufferAttribute(new Float32Array(cap * 3), 3); this.m.frustumCulled = false; this.m.castShadow = shadow; this.m.receiveShadow = shadow; this.cap = cap; this.n = 0; scene.add(this.m); }
+  add(mx, c, vr = 0) { if (this.n >= this.cap) return; if (this.v) this.v.setX(this.n, vr); this.m.setMatrixAt(this.n, mx); this.m.instanceColor.setXYZ(this.n, c.r, c.g, c.b); this.n++; }
+  flush() { this.m.count = this.n; this.m.visible = this.n > 0; this.m.instanceMatrix.needsUpdate = true; this.m.instanceColor.needsUpdate = true; if (this.v) this.v.needsUpdate = true; this.n = 0; }
 }
 const pools = { u: {}, a: {}, b: {}, n: {} };
-for (const k in Art.unit) { pools.u[k] = new Pool(Art.unit[k].body, 330); pools.a[k] = new Pool(Art.unit[k].arm, 330); }
+for (const set of [Art.unit, Art.unitFar]) for (const k in set) { const cap = 330, id = set[k].body.uuid; set[k].pool = pools.u[id] = new Pool(set[k].body, cap, true, mat, true); set[k].parts.forEach(p => { const id = p.g.uuid; p.pool = pools.a[id] || (pools.a[id] = new Pool(p.g, cap * 2, true, mat, true)); }); }
 for (const k in Art.building) pools.b[k] = new Pool(Art.building[k], ({ field: 120, hut: 120, site: 120, wallpost: 500, walllink: 1600, gatearch: 120, gateleaf: 240 })[k] || 60);
 for (const k in Art.node) pools.n[k] = new Pool(Art.node[k], 1300);
 const land = {}; for (const k in Art.decor) land[k] = new Pool(Art.decor[k], { grass: 5200, dry: 1800, bloom: 900, pebble: 900, palm: 160, boulder: 160 }[k], k === 'palm' || k === 'boulder' || k === 'pebble'); for (const k of ['grass', 'dry', 'bloom']) land[k].m.receiveShadow = true;
@@ -85,7 +85,7 @@ function layout() { document.body.style.setProperty('--ph', $('panel').hidden ? 
 function toGround(px, py, h = 0) { nd.set(px / VW * 2 - 1, 1 - py / VH * 2); ray.setFromCamera(nd, eye); const o = ray.ray.origin, d = ray.ray.direction, t = (h - o.y) / Math.min(d.y, -.02); return [o.x + d.x * t, o.z + d.z * t]; }
 function toScreen(x, h, y) { v3.set(x, h, y).project(eye); return [(v3.x + 1) / 2 * VW, (1 - v3.y) / 2 * VH]; }
 function setCam(dt) {
-  const k = 1 - Math.exp(-dt * 14); cam.tx = clamp(cam.tx, 3, G.N - 3); cam.tz = clamp(cam.tz, 3, G.N - 1); cam.td = clamp(cam.td, 11, 46); cam.x += (cam.tx - cam.x) * k; cam.z += (cam.tz - cam.z) * k; cam.d += (cam.td - cam.d) * k;
+  const k = 1 - Math.exp(-dt * 14); cam.tx = clamp(cam.tx, 3, G.N - 3); cam.tz = clamp(cam.tz, 3, G.N - 1); cam.td = clamp(cam.td, 7.5, 46); cam.x += (cam.tx - cam.x) * k; cam.z += (cam.tz - cam.z) * k; cam.d += (cam.td - cam.d) * k;
   let ox = 0, oz = 0; if (demo) { if (VW > 760) ox = -cam.d * .2; else oz = cam.d * .1; }
   eye.position.set(cam.x + ox, cam.d * .8, cam.z + oz + cam.d * .62); eye.lookAt(cam.x + ox, 0, cam.z + oz); eye.updateMatrixWorld();
   const c = view.c = [toGround(0, 0), toGround(VW, 0), toGround(VW, VH), toGround(0, VH)]; view.x0 = Math.min(c[0][0], c[3][0]) - 2.5; view.x1 = Math.max(c[1][0], c[2][0]) + 2.5; view.y0 = c[0][1] - 2; view.y1 = c[2][1] + 4;
@@ -113,16 +113,25 @@ function drawWall(b, x, y, near) {
   const straight = n === 2 && [0, 1, 2, 3].some(k => on[k] && on[k + 4]); if (!straight || (b.x + b.y) % 5 === 0) { put(M1, x + sh, 0, y, 0, 0, 0, 1, up); pools.b.wallpost.add(M1, c); }
 }
 function draw(a, dt) {
-  const picked = new Set(sel);
+  const picked = new Set(sel); let near = 0; for (const u of G.units) if (inView(u.x, u.y)) near++; const crowd = Gfx.isLite || cam.d > 21 || near > (touch ? 26 : 60) ? Art.unitFar : Art.unit;
   for (const u of G.units) {
     const x = u.px + (u.x - u.px) * a, y = u.py + (u.y - u.py) * a; if (!inView(x, y) || (u.o && !lit(u.x, u.y))) continue;
     let m = mem.get(u); if (!m) mem.set(u, m = { f: u.face, p: Math.random() * 6 }); let df = (u.face - m.f) % 6.2832; if (df > 3.1416) df -= 6.2832; if (df < -3.1416) df += 6.2832; m.f += df * Math.min(1, dt * 12);
-    const mv = Math.hypot(u.x - u.px, u.y - u.py) > .02, big = u.type === 'colossus', d = U[u.type]; if (mv) m.p += dt * (big ? 5 : 6 + d.spd * 1.6);
-    const wheel = u.type === 'cart', hop = mv && !wheel ? Math.abs(Math.sin(m.p)) * (u.type === 'rider' ? .16 : .09) : 0, sway = mv && !wheel ? Math.sin(m.p) * .1 : 0, s = big ? 1.05 : u.type === 'rider' ? 1.12 : 1.22;
-    put(M1, x, hop, y, mv ? .06 : 0, m.f, sway, s); pools.u[u.type].add(M1, team[u.o]);
-    const since = (G.tick + a - u.at) * DT, w = u.wk >= G.tick - 2; let r = wheel ? -.95 : u.type === 'pike' ? .1 : 0; if (since < .4) { const k = Math.sin(3.1416 * since / .4); r += k * (wheel ? 1.5 : u.type === 'slinger' ? 2.4 : 1.35); } else if (w) r = .35 + Math.sin(clock * 9 + u.id) * .6;
-    const at = Art.unit[u.type].at; put(M2, at[0], at[1], at[2], r, 0, 0, 1); M2.premultiply(M1); pools.a[u.type].add(M2, team[u.o]);
-    if (u.cn > 2 && u.cr) { put(M2, 0, .52, -.27, 0, 0, 0, .2 + u.cn * .008); M2.premultiply(M1); ball.add(M2, col(cargo[u.cr])); }
+    const mv = Math.hypot(u.x - u.px, u.y - u.py) > .02, big = u.type === 'colossus', d = U[u.type]; if (mv) m.p += dt * (big ? 5.5 : u.type === 'rider' ? 13 : 2 + d.spd * 4.6);
+    const rig = crowd[u.type], wheel = u.type === 'cart', ride = u.type === 'rider', st = Math.sin(m.p), w = u.wk >= G.tick - 2, s = big ? 1.12 : ride ? 1.2 : 1.32, vr = (u.id * 733 % 101) / 101, f = clamp((G.tick + a - u.at) * DT / (big ? .8 : .5), 0, 1);
+    const hit = f >= 1 ? 0 : f < .3 ? -1.05 * f / .3 : f < .5 ? -1.05 + 2.1 * (f - .3) / .2 : 1.05 * (1 - (f - .5) / .5), chop = Math.sin(clock * 8 + u.id), breath = mv ? 0 : Math.sin(clock * 1.8 + u.id) * .006; // wind up, strike, settle
+    m.w = (m.w || 0) + ((mv ? 1 : 0) - (m.w || 0)) * Math.min(1, dt * 10); const gait = m.w;
+    put(M1, x, wheel ? 0 : Math.abs(st) * (ride ? .1 : big ? .05 : .035) * gait, y, wheel ? 0 : w ? .16 + chop * .08 : ride ? st * .05 * gait : .07 * gait + hit * .12, m.f, wheel || ride ? 0 : st * .035 * gait, s, s * (1 + breath)); rig.pool.add(M1, team[u.o], vr);
+    for (const p of rig.parts) {
+      if (p.v !== undefined && p.v !== u.id % 4) continue; let rx = 0, ry = 0, rz = 0;
+      if (p.m === 'leg') rx = Math.sin(m.p + p.ph) * (big ? .42 : ride ? .55 : .72) * gait; else if (p.m === 'wheel') rx = m.p * .55;
+      else if (p.m === 'head') { ry = mv || w || f < 1 ? 0 : Math.sin(clock * .5 + u.id * 1.7) * .55; rx = w ? .2 : 0; }
+      else if (p.m === 'throw') rx = f < 1 ? -.95 + Math.sin(3.1416 * f) * 1.5 : -.95;
+      else if (p.m === 'arm') rx = w ? -.35 + chop * .75 : f < 1 ? (u.type === 'pike' ? Math.max(hit, -.25) * 1.25 : u.type === 'slinger' ? hit * 1.7 : hit * 1.15) : st * (u.type === 'pike' ? .1 : .3) * gait;
+      else { rx = w ? -.5 : (u.type === 'pike' || ride ? -st * .1 : -st * .6) * gait; rz = big || ride || u.type === 'pike' ? 0 : -.1; }
+      put(M2, p.at[0], p.at[1], p.at[2], rx, ry, rz, 1); M2.premultiply(M1); p.pool.add(M2, team[u.o], vr);
+    }
+    if (u.cn > 2 && u.cr) { put(M2, 0, .6, -.225, 0, 0, 0, .15 + u.cn * .005); M2.premultiply(M1); ball.add(M2, col(cargo[u.cr])); }
     shadeS.add(x, .025, y, d.r * 3.1, .03, .02, .02, .5); if (mv && d.spd > 1 && Math.random() < dt * (big || u.type === 'rider' ? 5 : 1.6)) haze(x, .1, y, 1, '#d8b48a', big ? .5 : .28, .8, .25, .3, .3); if (wheel) { glowS.add(x, .06, y, 2.4, 1, .36, .07, .2 + day.night * .4); if (Math.random() < dt * 7) flame(x, 1.35, y, 1, .2, .5, .9, .2); }
     if (picked.has(u.id)) { put(M2, x, .04, y, 0, 0, 0, d.r + .22); ringP.add(M2, u.o ? col('#ff5a3c') : white); }
   }
@@ -226,7 +235,7 @@ gl.addEventListener('pointerdown', e => {
 });
 gl.addEventListener('pointermove', e => {
   mouse.x = e.clientX; mouse.y = e.clientY; if (demo || paused) return; if (mode && mode.k === 'place' && e.pointerType === 'mouse' && !(drag && drag.wall)) moveGhost(e.clientX, e.clientY); const p = pts.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
-  if (pts.size === 2 && pinch) { const [a, b] = [...pts.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; cam.td = clamp(pinch.z * pinch.d / Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), 11, 46); pan(mx - pinch.x, my - pinch.y); pinch.x = mx; pinch.y = my; return; }
+  if (pts.size === 2 && pinch) { const [a, b] = [...pts.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; cam.td = clamp(pinch.z * pinch.d / Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), 7.5, 46); pan(mx - pinch.x, my - pinch.y); pinch.x = mx; pinch.y = my; return; }
   if (!drag) return; drag.x = e.clientX; drag.y = e.clientY; if (!drag.moved && Math.hypot(drag.x - drag.x0, drag.y - drag.y0) > (drag.mouse ? 5 : 10)) { drag.moved = true; clearTimeout(hold); if (!drag.pan && !mode && (drag.mouse || boxOn)) drag.box = true; }
   if (!drag.moved) return; if (drag.wall && mode) drawLine(drag, e.clientX, e.clientY); else if (drag.ghost) moveGhost(e.clientX, e.clientY - 30); else if (!drag.box && (!drag.mouse || drag.pan)) pan(dx, dy, true);
 });
@@ -237,7 +246,7 @@ function up(e) {
 }
 gl.addEventListener('pointerup', up); gl.addEventListener('pointercancel', up); addEventListener('contextmenu', e => e.preventDefault());
 function pan(dx, dy, now) { const a = toGround(VW / 2, VH / 2), b = toGround(VW / 2 - dx, VH / 2 - dy); cam.tx += b[0] - a[0]; cam.tz += b[1] - a[1]; if (now) { cam.x += b[0] - a[0]; cam.z += b[1] - a[1]; } }
-gl.addEventListener('wheel', e => { e.preventDefault(); if (demo || paused) return; const a = toGround(e.clientX, e.clientY), k = Math.exp(clamp(e.deltaY, -120, 120) * (e.ctrlKey ? .012 : .0022)), n = clamp(cam.td * k, 11, 46), f = 1 - n / cam.td; cam.tx += (a[0] - cam.tx) * f; cam.tz += (a[1] - cam.tz) * f; cam.td = n; }, { passive: false });
+gl.addEventListener('wheel', e => { e.preventDefault(); if (demo || paused) return; const a = toGround(e.clientX, e.clientY), k = Math.exp(clamp(e.deltaY, -120, 120) * (e.ctrlKey ? .012 : .0022)), n = clamp(cam.td * k, 7.5, 46), f = 1 - n / cam.td; cam.tx += (a[0] - cam.tx) * f; cam.tz += (a[1] - cam.tz) * f; cam.td = n; }, { passive: false });
 const HOT = 'qertzxcvfgbm';
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || !G || demo) return; const k = e.key.toLowerCase(); if (paused) { if (k === 'p' || k === 'escape') { if (!$('how').hidden) $('how').hidden = true; else if (!$('pause').hidden) resume(); } return; }
@@ -361,6 +370,6 @@ function boot(d) {
   let g = null; if (d && d.save) try { g = S.load(d.save); } catch { /* an older save */ } if (g) begin(g, false); else begin(showcase(), true); applyGfx(); $('wait').remove(); requestAnimationFrame(frame);
 }
 const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => G && !demo && !G.over ? { save: S.save(G) } : {});
-window.Kiln = { ren, get tier() { return tier; }, setTier, setPost, get G() { return G; }, get sel() { return sel; }, choose, look, cam, toScreen, begin, S, startPlace, get mode() { return mode; } };
+window.Kiln = { ren, Art, get tier() { return tier; }, setTier, setPost, get G() { return G; }, get sel() { return sel; }, choose, look, cam, toScreen, begin, S, startPlace, get mode() { return mode; } };
 if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
 }

@@ -4,9 +4,11 @@ A real-time strategy game that runs in the browser on phones and laptops. Lead a
 
 ## Play
 
-Open `index.html` in a browser. There is nothing to install or build. The two typefaces come from Google Fonts; without a connection the game falls back to system fonts.
+Play it at <https://sahilkoditkar.github.io/game-empire/>, on a phone or a laptop.
 
-To play it on your phone, serve the folder from any static host, such as GitHub Pages.
+There is nothing to install or build. To run your own copy, serve this folder from any static host, or locally with `python3 -m http.server` and then open <http://localhost:8000>. Opening `index.html` directly as a file also works, but the browser may lose your saved game when the page reloads.
+
+The two typefaces come from Google Fonts; without a connection the game falls back to system fonts.
 
 ## Controls
 
