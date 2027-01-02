@@ -10,16 +10,21 @@ There is nothing to install or build. To run your own copy, serve this folder fr
 
 The two typefaces come from Google Fonts; without a connection the game falls back to system fonts.
 
+New here? Start an island on **Practice**, where rivals never attack, and follow the yellow guide. It points at each thing to press, from your first worker to winning. The **?** button explains everything else.
+
 ## Controls
 
 | | Phone | Laptop |
 |---|---|---|
-| Select | Tap; double tap for all of a kind; hold and drag for a box | Click or drag a box |
-| Give orders | Tap the target | Right-click |
+| Choose workers | Tap one; double tap for all in view | Click one; double click for all in view |
+| Gather, build or attack | Tap the target | Click the target |
+| Walk somewhere | Tap the ground | Right-click the ground |
+| Send workers to goods | Tap the goods, then "Send 2" | Click the goods, then "Send 2" |
+| Choose a group | Hold, then drag a box | Drag a box |
 | Draw a wall | Choose a Maker, tap Wall, drag along the ground | The same, with the mouse |
 | Move and zoom | Drag and pinch | WASD or arrow keys, and scroll |
 
-If it runs slowly, set Graphics to Light in the pause menu.
+Workers carry goods home by themselves, and idle ones find a job. You can turn that off in the pause menu. If the game runs slowly, set Graphics to Light there.
 
 ## Files
 

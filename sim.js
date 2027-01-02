@@ -52,6 +52,7 @@ const LEVELS = [
   { name: 'Gentle', makers: 15, first: 600, wave: 5, grow: 2, rate: .8, think: 40, cap: 22, desc: 'Slow rivals that attack late.' },
   { name: 'Steady', makers: 24, first: 400, wave: 8, grow: 4, rate: 1, think: 20, cap: 42, desc: 'Rivals play by the same rules as you.' },
   { name: 'Fierce', makers: 32, first: 270, wave: 10, grow: 6, rate: 1.25, think: 12, cap: 60, desc: 'Early attacks, and rivals gather 25% faster.' },
+  { name: 'Practice', calm: 1, makers: 10, first: Infinity, wave: 5, grow: 0, rate: .6, think: 60, cap: 3, desc: 'Rivals never attack you. Best for learning.' }, // last, so that saved games keep their level
 ];
 const HOLD = 240;
 
@@ -188,6 +189,7 @@ function findPath(G, sx, sy, b, reach, o, breach) {
     }
   }
   const pts = []; for (let i = end < 0 ? best : end; i !== s && i >= 0; i = R.from[i]) pts.push([i % N + .5, (i / N | 0) + .5]); pts.reverse();
+  if (end === s && dBox(sx, sy, b) > reach) return [[(sx | 0) + .5, (sy | 0) + .5]]; // already in the right square, but in a far corner of it: step to its middle
   const out = []; let cx = sx, cy = sy;
   for (let i = 0; i < pts.length;) { let j = i; while (j + 1 < pts.length && j - i < 24 && clear(G, cx, cy, pts[j + 1][0], pts[j + 1][1], o)) j++; out.push(pts[j]); [cx, cy] = pts[j]; i = j + 1; }
   return out;
@@ -289,7 +291,8 @@ function defeat(G, o) {
 }
 function strike(G, a, e, d) {
   const P = G.P[a.o], tech = a.type === 'maker' ? 0 : (P.tech.tips ? 2 : 0) + (P.tech.tips2 ? 3 : 0);
-  const dmg = e.k === 'b' ? (d.atk + tech) * (d.vsB || 1) : d.atk + tech + (d.bonus && d.bonus[e.type] || 0); a.at = G.tick; const [ax, ay] = mid(a), [ex, ey] = mid(e);
+  const ease = !LEVELS[G.level].calm ? 1 : a.o ? .4 : e.k === 'b' ? 2 : 1.3; // Practice is forgiving
+  const dmg = ease * (e.k === 'b' ? (d.atk + tech) * (d.vsB || 1) : d.atk + tech + (d.bonus && d.bonus[e.type] || 0)); a.at = G.tick; const [ax, ay] = mid(a), [ex, ey] = mid(e);
   if (d.range) { G.shots.push({ x: ax, y: ay, tx: ex, ty: ey, z: a.k === 'b' ? (a.type === 'tower' ? 3 : 2.4) : a.type === 'cart' ? 1 : .8, t: 0, d: Math.hypot(ex - ax, ey - ay) / (a.type === 'cart' ? 7 : 12) + .05, id: e.id, dmg, o: a.o, src: a.id, sp: d.splash || 0, vs: d.vsB || 1, hot: a.type !== 'slinger' }); G.R.ev.push({ t: 'shoot', x: ax, y: ay, hot: a.type === 'cart' }); }
   else { hurt(G, e, dmg, a.o, a.id); G.R.ev.push({ t: 'blow', x: ex, y: ey }); }
 }
@@ -328,7 +331,7 @@ function think(G, u) {
     if (u.cr && u.cr !== o.r) { if (!o.back) { u.cr = null; u.cn = 0; } }
     if (o.back || u.cn >= cap) {
       o.back = 1; const b = nearDrop(G, u.o, u.x, u.y); if (!b) { u.ord = null; return; }
-      if (go(G, u, boxOf(b), .8)) { P.res[u.cr] += u.cn; P.got += u.cn; u.cn = 0; u.cr = null; o.back = 0; u.fail = 0; if (o.stop) { u.ord = null; } } else if (u.fail > 8) { u.ord = null; } return;
+      if (go(G, u, boxOf(b), .8)) { P.res[u.cr] += u.cn; P.got += u.cn; R.ev.push({ t: 'stored', r: u.cr, n: Math.round(u.cn), x: u.x, y: u.y, o: u.o }); u.cn = 0; u.cr = null; o.back = 0; u.fail = 0; if (o.stop) { u.ord = null; } } else if (u.fail > 8) { u.ord = null; } return;
     }
     let e = R.id.get(o.id); if (!e || u.fail > 3) { const nx = o.lx ?? u.x, ny = o.ly ?? u.y; let n = o.r === 'food' ? nearNode(G, nx, ny, 'food', 9) || freeField(G, u) : nearNode(G, nx, ny, o.r); if (n && n.id === o.id) n = null; if (!n) { if (u.cn > 0) { o.back = 1; o.stop = 1; u.fail = 0; } else { u.ord = null; u.gx = u.x; u.gy = u.y; } return; } o.id = n.id; u.path = null; u.fail = 0; R.work.set(n.id, (R.work.get(n.id) || 0) + 1); e = n; }
     o.lx = e.x; o.ly = e.y; if (!go(G, u, boxOf(e), e.k === 'b' ? .35 : .8)) return; u.fail = 0; u.wk = G.tick; const [x, y] = mid(e);
@@ -406,9 +409,9 @@ function rival(G, P) {
   const figs = G.nodes.filter(e => e.type === 'fig' && Math.hypot(e.x - hx, e.y - hy) < 12).length, fw = Math.max(0, Math.round(makers.length * .48) - figs * 2); if (n('field') < Math.min(fw, 14) && !sites.some(s => s.type === 'field')) build('field', hx, hy, 3, 11, 1);
   if (makers.length >= 9 && !n('yard')) build('yard', hx, hy, 6, 14);
   if (P.age < 2 && !ups && has('yard') && makers.length >= (P.age ? Math.min(L.makers, 20) : 13) && (!P.age || t > 300)) { if (want(AGES[P.age + 1].cost)) enqueue(G, hearth, 'a'); }
-  if (P.age > 0) { if (!n('pen')) build('pen', hx, hy, 6, 15); if (!n('glazery')) build('glazery', hx, hy, 5, 14); if (n('tower') < P.age + G.level) build('tower', hx + (G.N / 2 - hx) * .2, hy + (G.N / 2 - hy) * .2, 2, 9, 1); if (n('yard') < 2 && makers.length > 18) build('yard', hx, hy, 6, 16); }
+  if (P.age > 0) { if (!n('pen')) build('pen', hx, hy, 6, 15); if (!n('glazery')) build('glazery', hx, hy, 5, 14); if (!L.calm && n('tower') < P.age + G.level) build('tower', hx + (G.N / 2 - hx) * .2, hy + (G.N / 2 - hy) * .2, 2, 9, 1); if (n('yard') < 2 && makers.length > 18) build('yard', hx, hy, 6, 16); }
   if (rows.length && !makers.some(u => u.ord && u.ord.t === 'build' && B[G.R.id.get(u.ord.id)?.type]?.line)) for (const i of crew(rows[0].x, rows[0].y, 2)) order(G, G.R.id.get(i), { t: 'build', id: rows[0].id });
-  if (G.level && P.age > 0 && has('pen') && has('glazery') && !P.ring && left.clay > 190) {
+  if (G.level && !L.calm && P.age > 0 && has('pen') && has('glazery') && !P.ring && left.clay > 190) {
     P.ring = 1; const a0 = Math.atan2(G.N / 2 - hy, G.N / 2 - hx), pts = []; let prev = null;
     for (let k = -8; k <= 8; k++) { const a = a0 + k * .1, q = [Math.floor(hx + Math.cos(a) * 14), Math.floor(hy + Math.sin(a) * 14)]; if (prev) pts.push(...lineOf(prev[0], prev[1], q[0], q[1]).slice(1)); prev = q; }
     pts.forEach(([x, y], i) => { place(G, o, i % 7 === 3 ? 'gate' : 'wall', x, y, []); });

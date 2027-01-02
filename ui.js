@@ -6,7 +6,7 @@ const store = { get(k) { try { return localStorage.getItem('kilnborn.' + k); } c
 const svg = n => `<svg class="i"><use href="#${n}"/></svg>`, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let G = null, demo = true, paused = false, speed = +(store.get('speed') || 1), sound = store.get('sound') !== 'off', touch = matchMedia('(pointer: coarse)').matches;
 let sel = [], mode = null, boxOn = false, groups = {}, goalI = 0, pings = [], bits = [], marks = [];
-const opt = { rivals: +(store.get('rivals') || 1), level: +(store.get('level') || 0) };
+const opt = { rivals: +(store.get('rivals') || 1), level: +(store.get('level') ?? 3) };
 const cam = { x: 36, z: 36, d: 24, tx: 36, tz: 36, td: 24 };
 
 /* ---------- scene ---------- */
@@ -165,7 +165,7 @@ function draw(a, dt) {
 }
 let drag = null;
 function overlay(a, picked) {
-  cx.clearRect(0, 0, VW, VH); if (demo) return; const bar = (x, y, w, f, o) => { cx.fillStyle = '#2a120b'; cx.fillRect(x - w / 2 - 1, y - 1, w + 2, 6); cx.fillStyle = o ? Art.TEAMS[o].c : f > .5 ? '#7fd64a' : f > .25 ? '#ffcf45' : '#ff5a3c'; cx.fillRect(x - w / 2, y, w * f, 4); };
+  cx.clearRect(0, 0, VW, VH); if (floats.length) { cx.save(); cx.font = "700 17px 'Baloo 2', sans-serif"; cx.textAlign = 'center'; cx.lineJoin = 'round'; cx.lineWidth = 4; cx.strokeStyle = '#2a120b'; cx.fillStyle = '#ffcf45'; for (const f of floats) { const [x, y] = toScreen(f.x, 1.6 + f.l * 1.2, f.y); cx.globalAlpha = Math.min(1, (1 - f.l) * 2.5); if (f.l < 1) { cx.strokeText(f.t, x, y); cx.fillText(f.t, x, y); } } cx.restore(); } if (demo) return; const bar = (x, y, w, f, o) => { cx.fillStyle = '#2a120b'; cx.fillRect(x - w / 2 - 1, y - 1, w + 2, 6); cx.fillStyle = o ? Art.TEAMS[o].c : f > .5 ? '#7fd64a' : f > .25 ? '#ffcf45' : '#ff5a3c'; cx.fillRect(x - w / 2, y, w * f, 4); };
   const z = clamp(24 / cam.d, .6, 1.6);
   for (const u of G.units) if ((picked.has(u.id) || u.hit > G.tick - 60) && inView(u.x, u.y) && (!u.o || lit(u.x, u.y))) { const [x, y] = toScreen(u.px + (u.x - u.px) * a, u.type === 'colossus' ? 2.7 : u.type === 'rider' ? 1.9 : 1.35, u.py + (u.y - u.py) * a); bar(x, y, 26 * z, u.hp / U[u.type].hp, u.o); }
   for (const b of G.blds) if ((picked.has(b.id) || b.hit > G.tick - 80 || b.prog < 1 && (!B[b.type].line || b.prog > 0)) && b.seen) { const [mx, my] = S.mid(b); if (!inView(mx, my)) continue; const [x, y] = toScreen(mx, { hearth: 3.6, great: 5.2, tower: 3.1, field: .7, wall: 1.5, gate: 2.2 }[b.type] || 2, my); bar(x, y, 30 * z * Math.sqrt(b.s), b.prog < 1 ? b.prog : b.hp / S.maxHp(b), b.o); if (b.hold > 0 && b.prog >= 1) { cx.font = "700 18px 'Baloo 2',sans-serif"; cx.textAlign = 'center'; cx.fillStyle = '#ffcf45'; cx.fillText(time(b.hold), x, y - 8); } }
@@ -189,11 +189,16 @@ mini.addEventListener('pointerdown', e => { mini.setPointerCapture(e.pointerId);
 
 /* ---------- choosing and ordering ---------- */
 const ent = i => G.R.id.get(i), chosen = () => sel.map(ent).filter(Boolean), mineU = () => chosen().filter(e => e.k === 'u' && !e.o);
+const TALL = { hearth: 4, great: 6, yard: 1.7, pen: 1.7, works: 2.6, glazery: 2.3, hut: 1.7, store: 1.8, field: .3, tower: 3.2, wall: 1, gate: 1.8 };
 function pick(px, py) {
   const [g0, g1] = toGround(px, py), tile = toScreen(g0, 0, g1), t2 = toScreen(g0 + 1, 0, g1), r = clamp((t2[0] - tile[0]) * .62, touch ? 24 : 15, 60); let best = null, bd = r;
-  for (const u of G.units) { if (!inView(u.x, u.y) || (u.o && !lit(u.x, u.y))) continue; const [x, y] = toScreen(u.x, .55, u.y), d = Math.hypot(x - px, y - py); if (d < bd) { bd = d; best = u; } } if (best) return best;
-  for (const h of [0, .5, 1.1, 1.8]) { const [x, y] = toGround(px, py, h), e = ent(G.R.at[(y | 0) * G.N + (x | 0)]); if (e && e.k === 'b' && e.seen && (h < 1 || B[e.type].s > 2)) return e; if (e && e.k === 'n' && h < 1 && G.exp[e.y * G.N + e.x]) return e; }
-  return null;
+  for (const u of G.units) { if (!inView(u.x, u.y) || (u.o && !lit(u.x, u.y))) continue; const [x, y] = toScreen(u.x, .55, u.y), d = Math.hypot(x - px, y - py); if (d < bd) { bd = d; best = u; } } 
+  let hit = null; for (let h = 6; h > -.1 && !hit; h -= .25) { // follow the line of sight down: the first thing it meets is what you see
+    const [x, y] = toGround(px, py, h), e = ent(G.R.at[(y | 0) * G.N + (x | 0)]); if (!e) continue; if (e.k === 'n') { if (h < 1 && G.exp[e.y * G.N + e.x]) hit = e; continue; } if (e.k !== 'b' || !e.seen) continue;
+    const H = TALL[e.type], [mx, my] = S.mid(e); if (h < .3 || h <= H && Math.hypot(x - mx, y - my) < e.s * .56 * (1 - .55 * h / H)) hit = e; }
+  if (best && hit && (bd > r * .5 || hit.k === 'b' && !B[hit.type].flat && best.y < S.mid(hit)[1] || !best.o && sel.includes(best.id) && (hit.k === 'n' ? best.type === 'maker' : !hit.o))) best = null; if (best) return best; if (hit) return hit; // someone near it, hidden behind it or already chosen does not steal the press
+  bd = r * 1.25; for (const n of G.nodes) if (inView(n.x, n.y) && G.exp[n.y * G.N + n.x]) for (const h of [.3, 1]) { const [x, y] = toScreen(n.x + .5, h, n.y + .5), d = Math.hypot(x - px, y - py); if (d < bd) { bd = d; best = n; } } // a near miss still counts
+  return best;
 }
 function choose(ids, add) { sel = add ? [...new Set([...sel, ...ids])] : ids; panelKey = ''; if (ids.length) sfx('pick'); }
 function alike(e) { choose((e.k === 'u' ? G.units : G.blds).filter(o => o.type === e.type && o.o === 0 && inView(o.k === 'u' ? o.x : o.x + 1, o.k === 'u' ? o.y : o.y + 1)).map(o => o.id)); }
@@ -205,9 +210,9 @@ function tap(px, py, add, now) {
   const [x, y] = toGround(px, py), e = pick(px, py);
   if (mode && mode.k === 'place') { moveGhost(px, py); return; }
   if (mode && mode.k !== 'place') { const m = mode; setMode(null); order(x, y, e, m.k === 'amove'); return; }
-  if (e && tap.id === e.id && now - tap.t < 380 && !e.o && e.k !== 'n') { alike(e); tap.id = 0; return; } tap.id = e && e.id; tap.t = now;
-  if (touch) {
-    const us = mineU(); if (us.length) { const mk = us.some(u => u.type === 'maker'); if (!e || e.k === 'n' || e.o) { order(x, y, e); return; } if (mk && e.k === 'b' && (e.prog < 1 || e.hp < S.maxHp(e) || e.type === 'field')) { order(x, y, e); return; } }
+  const was = tap.id && now - tap.t < 380 && Math.hypot(px - tap.x, py - tap.y) < 26 && ent(tap.id); if (was && !was.o && was.k !== 'n') { alike(was); tap.id = 0; return; } tap.id = e && e.id; tap.t = now; tap.x = px; tap.y = py;
+  if (!add && (touch || e)) { // with units chosen, pressing on a thing means "go and use it", with a finger or a mouse
+    const us = mineU(); if (us.length) { const mk = us.some(u => u.type === 'maker'); if (!e || e.k === 'n' || e.o) { order(x, y, e); return; } if (mk && e.k === 'b' && (e.prog < 1 || e.hp < S.maxHp(e) * .9 || e.type === 'field')) { order(x, y, e); return; } }
   }
   if (e) choose([e.id], add && !e.o && e.k === 'u'); else if (!add) choose([]);
 }
@@ -219,7 +224,7 @@ function setMode(m) { mode = m; boxOn = false; $('qBox').classList.remove('on');
 function startPlace(type) { const d = B[type]; setMode({ k: 'place', type, x: Math.round(cam.x - d.s / 2), y: Math.round(cam.z - d.s / 2) }); if (d.line) { $('hintOk').disabled = true; mode.line = touch ? [] : [tileAt(mouse.x, mouse.y)]; mode.txt = mode.line.length ? '' : null; return; } if (touch) { const c = [cam.x, cam.z]; let best = null, bd = 1e9; for (let j = -7; j <= 7; j++) for (let i = -5; i <= 5; i++) { const x = mode.x + i, y = mode.y + j, q = Math.hypot(i, j); if (q < bd && S.canPlace(G, type, x, y, 0)) { bd = q; best = [x, y]; } } if (best) [mode.x, mode.y] = best; } else moveGhost(mouse.x, mouse.y); }
 function confirmPlace(keep) { if (!mode || mode.k !== 'place') return;
   if (mode.line) { const type = mode.type, ids = mineU().filter(u => u.type === 'maker').map(u => u.id), made = S.placeLine(G, 0, type, mode.line, ids); if (!made.length) { toast(G.P[0].res.clay < B[type].cost.clay ? 'Not enough clay' : 'No room there'); sfx('no'); return; } for (const b of made) b.seen = true; sfx('place'); if (touch || type === 'gate' && !keep) setMode(null); else { mode.line = [tileAt(mouse.x, mouse.y)]; mode.txt = ''; } return; }
-  const { type } = mode; if (!S.canPlace(G, type, mode.x, mode.y, 0)) { toast('No room there'); sfx('no'); return; } const ids = mineU().filter(u => u.type === 'maker').map(u => u.id); const b = S.place(G, 0, type, mode.x, mode.y, ids); if (!b) { toast('Not enough goods'); sfx('no'); return; } b.seen = true; sfx('place'); if (!keep || !S.can(G.P[0], B[type].cost)) setMode(null); }
+  const { type } = mode; if (!S.canPlace(G, type, mode.x, mode.y, 0)) { toast('No room there. Try a clear patch of ground.'); sfx('no'); return; } const ids = mineU().filter(u => u.type === 'maker').map(u => u.id); const b = S.place(G, 0, type, mode.x, mode.y, ids); if (!b) { toast('Not enough goods'); sfx('no'); return; } b.seen = true; sfx('place'); if (!keep || !S.can(G.P[0], B[type].cost)) setMode(null); }
 $('hintOk').onclick = () => confirmPlace(false); $('hintNo').onclick = () => setMode(null);
 
 /* ---------- pointer and keys ---------- */
@@ -249,7 +254,7 @@ function pan(dx, dy, now) { const a = toGround(VW / 2, VH / 2), b = toGround(VW 
 gl.addEventListener('wheel', e => { e.preventDefault(); if (demo || paused) return; const a = toGround(e.clientX, e.clientY), k = Math.exp(clamp(e.deltaY, -120, 120) * (e.ctrlKey ? .012 : .0022)), n = clamp(cam.td * k, 7.5, 46), f = 1 - n / cam.td; cam.tx += (a[0] - cam.tx) * f; cam.tz += (a[1] - cam.tz) * f; cam.td = n; }, { passive: false });
 const HOT = 'qertzxcvfgbm';
 addEventListener('keydown', e => {
-  if (e.metaKey || e.ctrlKey || e.altKey || !G || demo) return; const k = e.key.toLowerCase(); if (paused) { if (k === 'p' || k === 'escape') { if (!$('how').hidden) $('how').hidden = true; else if (!$('pause').hidden) resume(); } return; }
+  if (e.metaKey || e.ctrlKey || e.altKey || !G || demo) return; const k = e.key.toLowerCase(); if (paused) { if (k === 'p' || k === 'escape') { if (!$('how').hidden) shutHow(); else if (!$('pause').hidden) resume(); } return; }
   const dg = /^Digit([1-9])$/.exec(e.code); if (dg) { e.preventDefault(); if (e.shiftKey) { groups[dg[1]] = mineU().map(u => u.id); toast('Group ' + dg[1] + ' saved'); } else { const l = (groups[dg[1]] || []).filter(ent); if (l.length) { if (l.join() === sel.join()) look(ent(l[0]).x, ent(l[0]).y); choose(l); } } return; }
   if (e.repeat && !/^(w|a|s|d|arrow)/.test(k)) return; keys.add(k); if (k.startsWith('arrow') || k === ' ' && document.activeElement === document.body) e.preventDefault();
   if (k === 'escape') { if (mode) setMode(null); else if (sel.length) choose([]); else pauseGame(); } else if (k === 'p') pauseGame(); else if (k === '.') nextIdle(); else if (k === 'n') allArmy(); else if (k === 'h') { const h = G.blds.find(b => !b.o && b.type === 'hearth'); if (h) { choose([h.id]); look(h.x + 2, h.y + 2); } } else { const i = HOT.indexOf(k); if (i >= 0 && acts[i]) runAct(i); }
@@ -271,6 +276,7 @@ function listActs(es) {
     else out.push({ ic: 'march', label: 'Attack-march', tip: 'Walk there and fight anything on the way.', run: () => setMode({ k: 'amove' }) });
     out.push({ ic: 'stop', label: 'Stop', tip: 'Drop the current order.', run: () => { for (const u of mineU()) S.order(G, u, null); } }); return out;
   }
+  if (b && b.k === 'n') return [1, 2, 4].map(n => ({ pic: pics.maker, label: 'Send ' + n, tip: 'Makers gather here and carry it home by themselves.', why: G.units.some(u => !u.o && u.type === 'maker') ? null : 'You have no Makers. Make one at your Hearth.', run: () => send(b, n) }));
   if (!b || b.k !== 'b' || b.o) return []; if (b.prog < 1) return [{ ic: 'x', label: 'Cancel site', tip: 'Get your goods back.', run: () => { S.cancelSite(G, b); choose([]); } }];
   if (B[b.type].line) { const all = () => chosen().filter(o => !o.o && o.k === 'b' && B[o.type].line), out = []; if (b.type === 'wall') out.push({ pic: pics.gate, label: 'Make a gate', cost: B.gate.cost, tip: B.gate.desc, why: lack(B.gate.cost), run: () => { const m = G.units.filter(u => !u.o && u.type === 'maker').sort((p, q) => (p.ord ? 8 : 0) + Math.hypot(p.x - b.x, p.y - b.y) - (q.ord ? 8 : 0) - Math.hypot(q.x - b.x, q.y - b.y))[0], g = S.place(G, 0, 'gate', b.x, b.y, m ? [m.id] : []); if (g) { g.seen = true; choose([g.id]); sfx('place'); } } }); out.push({ ic: 'x', label: 'Knock down', tip: 'Clears it away. Nothing is refunded.', run: () => { for (const w of all()) S.raze(G, w); choose([]); } }); return out; }
   const d = B[b.type], out = [], q = (kind, id) => { const t = chosen().filter(o => o.type === b.type && !o.o).sort((x, y) => x.q.length - y.q.length)[0], why = S.enqueue(G, t, kind, id); if (why) { toast(why); sfx('no'); } else { sfx('pick'); const [n, c] = S.pops(G, 0); if (kind === 'u' && n >= c) toast(c >= S.POP_MAX ? 'You are at the 80 person limit' : 'No room left. Build a Hut.'); } };
@@ -280,31 +286,105 @@ function listActs(es) {
   if (d.train) out.push({ ic: 'flag', label: 'Meeting point', tip: 'Where new people go.', run: () => setMode({ k: 'rally' }) }); return out;
 }
 function runAct(i) { const a = acts[i]; if (!a) return; if (a.why) { toast(a.why); sfx('no'); return; } a.run(); panelKey = ''; }
-$('acts').addEventListener('click', e => { const b = e.target.closest('button'); if (b) runAct(+b.dataset.i); });
+let panelAt = 0; $('panel').addEventListener('pointerdown', () => { const t = tap.id && performance.now() - panelAt < 330 && ent(tap.id); if (t && !t.o && t.k !== 'n') { tap.id = 0; alike(t); } }, true); // the second half of a double click may land on the panel it opened
+$('acts').addEventListener('click', e => { const b = e.target.closest('button'); if (b && performance.now() - panelAt > 330) runAct(+b.dataset.i); });
 $('queue').addEventListener('click', e => { const b = e.target.closest('button'), t = chosen()[0]; if (b && t) { S.dequeue(G, t, +b.dataset.i); panelKey = ''; } });
 $('who').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.t) choose(chosen().filter(u => u.type === b.dataset.t).map(u => u.id)); else choose([]); });
 const doing = u => !u.ord ? 'Waiting for orders' : { move: 'Walking', amove: 'Marching to attack', atk: 'Attacking', build: 'Building', gather: u.ord.back ? 'Carrying ' + u.cr + ' home' : 'Gathering ' + u.ord.r }[u.ord.t];
 function panel() {
-  sel = sel.filter(ent); const es = chosen(), hide = !es.length || !!(mode && mode.k === 'place' && touch); if ($('panel').hidden !== hide) { $('panel').hidden = hide; layout(); } if (hide) { acts = []; panelKey = ''; return; }
-  const e = es[0], d = S.defOf(e), one = es.length === 1, own = !e.o && e.k !== 'n'; acts = own ? listActs(es) : [];
-  const q = own && e.k === 'b' ? e.q : [], sub = e.k === 'n' ? Math.ceil(e.n) + ' ' + d.res + ' left' : e.o ? Art.TEAMS[e.o].name + ' rival' : e.k === 'u' ? (one ? `${doing(e)}. Attack ${d.atk}, armour ${d.ar}` : '') : e.prog < 1 ? 'Under construction' : e.full ? 'Waiting for room. Build a Hut.' : e.hold ? 'Hold it for ' + time(e.hold) : d.desc;
+  sel = sel.filter(ent); const es = chosen(), hide = !es.length || !!(mode && mode.k === 'place'); // clear the ground while placing
+  if ($('panel').hidden !== hide) { $('panel').hidden = hide; if (!hide) panelAt = performance.now(); layout(); } if (hide) { acts = []; panelKey = ''; return; }
+  const e = es[0], d = S.defOf(e), one = es.length === 1, own = !e.o && e.k !== 'n'; acts = own || e.k === 'n' ? listActs(es) : [];
+  const q = own && e.k === 'b' ? e.q : [], sub = e.k === 'n' ? (n => Math.ceil(e.n) + ' ' + d.res + ' left. ' + (n ? n + (n > 1 ? ' Makers' : ' Maker') + ' working here.' : 'Nobody is working here. Send Makers:'))(hands(e)) : e.o ? Art.TEAMS[e.o].name + ' rival' : e.k === 'u' ? (!one ? '' : doing(e) + (e.type === 'maker' ? '' : `. Attack ${d.atk}, armour ${d.ar}`)) : e.prog < 1 ? 'Under construction' : e.full ? 'Waiting for room. Build a Hut.' : e.hold ? 'Hold it for ' + time(e.hold) : d.desc;
   const key = [sel.join(), sub, q.map(x => x.k + x.id).join(), acts.map(a => a.label + (a.why || '') + costs(a.cost).length).join(), touch].join('|');
   if (key !== panelKey) {
     panelKey = key; const kinds = {}; for (const u of es) kinds[u.type] = (kinds[u.type] || 0) + 1; const x = `<button class="x" aria-label="Clear the choice">${svg('x')}</button>`;
     $('who').innerHTML = one || Object.keys(kinds).length === 1 ? `<img alt="" src="${pics[e.type]}"><div class="t"><b>${d.name}${one ? '' : ' × ' + es.length}</b><small>${sub || d.desc}</small>${e.k === 'n' ? '' : '<div class="bar"><i></i></div>'}</div>${x}` : `<div class="kinds" style="flex:1">${Object.keys(kinds).map(k => `<button data-t="${k}" aria-label="Only ${U[k].name}"><img alt="" src="${pics[k]}">${kinds[k]}</button>`).join('')}</div>${x}`;
     $('queue').innerHTML = q.map((x, i) => `<button data-i="${i}" title="Cancel" aria-label="Cancel">${x.k === 'u' ? `<img alt="" src="${pics[x.id]}">` : svg(x.k === 'a' ? 'ageup' : 'tech')}${i ? '' : '<i></i>'}</button>`).join('');
-    const sc = $('acts').scrollLeft; $('acts').innerHTML = acts.map((a, i) => `<button data-i="${i}" class="${a.why ? 'no' : ''}" title="${a.tip}">${HOT[i] ? `<kbd>${HOT[i].toUpperCase()}</kbd>` : ''}${a.pic ? `<img alt="" src="${a.pic}">` : `<span class="g">${svg(a.ic)}</span>`}<span>${a.label}</span><span class="c">${costs(a.cost)}</span></button>`).join(''); $('acts').scrollLeft = sc; layout();
+    const sc = $('acts').scrollLeft; $('acts').innerHTML = acts.map((a, i) => `<button data-i="${i}" data-l="${a.label}" class="${a.why ? 'no' : ''}" title="${a.tip}">${HOT[i] ? `<kbd>${HOT[i].toUpperCase()}</kbd>` : ''}${a.pic ? `<img alt="" src="${a.pic}">` : `<span class="g">${svg(a.ic)}</span>`}<span>${a.label}</span><span class="c">${costs(a.cost)}</span></button>`).join(''); $('acts').scrollLeft = sc; layout();
   }
   const bar = $('who').querySelector('.bar i'); if (bar) bar.style.width = es.reduce((s, u) => s + (u.prog < 1 ? u.prog : u.hp / S.maxHp(u)), 0) / es.length * 100 + '%'; const qi = $('queue').querySelector('i'); if (qi && q[0]) qi.style.width = Math.min(100, q[0].t / q[0].d * 100) + '%';
 }
 const last = {}; const text = (i, t) => { if (last[i] !== t) { last[i] = t; $(i).textContent = t; } };
-const GOALS = [[() => touch ? 'Double tap a Maker to choose them all, then tap the fig bushes' : 'Drag a box round your Makers, then right-click the fig bushes', () => G.units.some(u => !u.o && u.ord && u.ord.r === 'food') || G.P[0].got > 5], ['Choose your Hearth and make 3 more Makers', () => G.units.filter(u => !u.o && u.type === 'maker').length >= 7], ['Send two Makers to cut reeds', () => G.units.filter(u => !u.o && u.ord && u.ord.r === 'reed').length >= 2 || G.P[0].got > 400], ['Choose a Maker and build a Hut for more room', () => G.blds.filter(b => !b.o && b.type === 'hut').length > 0], ['Build a Drill yard', () => G.blds.some(b => !b.o && b.type === 'yard')], ['Advance to the Brick Age at your Hearth', () => G.P[0].age > 0], ['Raise an army of 10', () => G.units.filter(u => !u.o && u.type !== 'maker').length >= 10], ['Find a rival Hearth and break it', () => G.P.some(p => p.dead)]];
+/* ---------- workers: sending them, and letting idle ones find a job ---------- */
+let floats = [], auto = store.get('auto') !== 'off', tips = store.get('tips') !== 'off', idleFor = new Map(), autoT = 0;
+const makers = () => G.units.filter(u => !u.o && u.type === 'maker'), hands = n => makers().filter(u => u.ord && u.ord.t === 'gather' && (u.ord.id === n.id || Math.hypot((u.ord.lx ?? 1e9) - n.x, (u.ord.ly ?? 1e9) - n.y) < 3 && u.ord.r === S.NODES[n.type].res)).length, on = r => makers().filter(u => u.ord && u.ord.r === r).length;
+const known = (r, x, y, max = 1e9) => { let b = null, bd = max; for (const n of G.nodes) if (S.NODES[n.type].res === r && G.exp[n.y * G.N + n.x]) { const d = Math.hypot(n.x - x, n.y - y) + (G.R.work.get(n.id) || 0) * .8; if (d < bd) { bd = d; b = n; } } return b; };
+const home = () => G.blds.find(b => !b.o && b.type === 'hearth') || G.blds.find(b => !b.o) || { x: cam.tx, y: cam.tz };
+const building = b => G.units.some(u => !u.o && u.ord && u.ord.t === 'build' && u.ord.id === b.id);
+function send(n, k) { const r = S.NODES[n.type].res, l = makers().filter(u => !(u.ord && u.ord.id === n.id)).sort((a, b) => (a.ord ? 9 : 0) + (a.ord && a.ord.t === 'build' ? 30 : 0) + Math.hypot(a.x - n.x, a.y - n.y) - (b.ord ? 9 : 0) - (b.ord && b.ord.t === 'build' ? 30 : 0) - Math.hypot(b.x - n.x, b.y - n.y)).slice(0, k); if (!l.length) { toast('Every Maker is already here'); return; } for (const u of l) S.order(G, u, { t: 'gather', id: n.id, r }); marks.push({ x: n.x + .5, y: n.y + .5, l: 0, c: '#ffcf45' }); sfx('go'); toast(l.length + (l.length > 1 ? ' Makers are' : ' Maker is') + ' on the way'); }
+function findWork(dt) { // an idle Maker takes the job you are shortest of
+  if (!auto) return; const P = G.P[0], seen = new Set(); let n = 0, what = '';
+  for (const b of G.blds) if (!b.o && b.prog < 1) { seen.add(b.id); const t = building(b) ? 0 : (idleFor.get(b.id) || 0) + dt; idleFor.set(b.id, t); if (t < 5) continue; const u = makers().filter(u => !(u.ord && u.ord.t === 'build')).sort((p, q) => (p.ord ? 6 : 0) + Math.hypot(p.x - b.x, p.y - b.y) - (q.ord ? 6 : 0) - Math.hypot(q.x - b.x, q.y - b.y))[0]; if (u) { S.order(G, u, { t: 'build', id: b.id }); idleFor.set(b.id, 0); toast('A Maker went to finish the ' + B[b.type].name); } }
+  for (const u of idle()) { seen.add(u.id); const t = (idleFor.get(u.id) || 0) + dt; idleFor.set(u.id, t); if (t < (goalI < 2 && tips ? 40 : sel.includes(u.id) ? 14 : 4) || mode && sel.includes(u.id)) continue;
+    const field = G.blds.find(b => !b.o && b.type === 'field' && b.prog >= 1 && !G.R.work.get(b.id) && Math.hypot(b.x - u.x, b.y - u.y) < 18), jobs = [['food', 1.3], ['reed', 1], ['clay', .55], ['copper', P.age ? .7 : .12]].map(([r, w]) => ({ r, s: (P.res[r] + on(r) * 45) / w, n: r === 'food' && field || known(r, u.x, u.y, 20) })).filter(j => j.n).sort((a, b) => a.s - b.s);
+    if (jobs[0]) { S.order(G, u, { t: 'gather', id: jobs[0].n.id, r: jobs[0].r }); idleFor.delete(u.id); n++; what = jobs[0].r; } }
+  for (const i of idleFor.keys()) if (!seen.has(i)) idleFor.delete(i); if (n) toast(n > 1 ? n + ' idle Makers found work' : 'An idle Maker went to gather ' + what);
+}
+function find(r) { // a press on a counter at the top
+  if (r === 'pop') { const [n, c] = S.pops(G, 0); toast(n + ' people, room for ' + c + '. Each Hut adds room for 6.'); return; }
+  const h = home(), n = known(r, h.x + 2, h.y + 2); if (!n) { toast('No ' + r + ' found yet. Send someone to explore the dark parts.'); return; } setMode(null); choose([n.id]); look(n.x, n.y + 1);
+}
+document.querySelectorAll('#top .res').forEach(b => { b.onclick = () => find(b.dataset.r); });
+
+/* ---------- the guide: one step at a time, pointing at the thing to press ---------- */
+const tapW = () => touch ? 'Tap' : 'Click', dbl = () => touch ? 'Double tap' : 'Double click', chose = f => chosen().some(e => !e.o && f(e)), mk = () => chose(e => e.type === 'maker'), bld = k => G.blds.find(b => !b.o && b.type === k), hits = (e, p) => pick(...toScreen(...p)) === e;
+const spot = (e, h = 1.3) => { // where the arrow points: a place that really does choose this thing when pressed
+  const [x, y] = S.mid(e); if (!inView(x, y) || e.o && !e.seen && e.k === 'b') return [x, Math.min(h, .5), y]; for (const k of e.k === 'u' ? [.9, .55] : [h * .75, h * .5, h * .25, .1]) if (hits(e, [x, k, y])) return [x, k, y]; if (e.s) for (const [i, j] of [[.25, .25], [-.25, .25], [0, .4], [.3, 0], [-.3, 0]]) if (hits(e, [x + i * e.s, .2, y + j * e.s])) return [x + i * e.s, .2, y + j * e.s]; return [x, .5, y]; };
+const aMaker = () => { const l = makers(), clear = l.filter(u => inView(u.x, u.y) && hits(u, [u.x, .9, u.y])); return (clear.length ? clear : l).sort((a, b) => (a.ord ? 50 : 0) + Math.hypot(a.x - cam.x, a.y - cam.z) - (b.ord ? 50 : 0) - Math.hypot(b.x - cam.x, b.y - cam.z))[0]; };
+const short = c => { for (const r in c) if (G.P[0].res[r] < c[r]) return r; return null; };
+const fetch_ = (r, k, name, why) => () => { const h = home(), t = chosen()[0], n = t && t.k === 'n' && S.NODES[t.type].res === r ? t : known(r, h.x + 2, h.y + 2); if (!n) return { say: `You need ${r}. Explore the dark parts to find some.` }; if (t === n) return { say: `Now press “Send ${k}”. They gather it and carry it home by themselves.`, btn: 'Send ' + k }; return { say: `${tapW()} the ${name}. ${why}`, at: spot(n) }; };
+const WHERE = { food: 'fig bushes', reed: 'tall reeds', clay: 'clay mounds', copper: 'copper rocks' };
+const lacking = (r, c, say) => { // short of something: wait if it is on its way, otherwise send someone
+  if (on(r)) return { say: `${say} It costs ${costTxt(c)}. Your Makers are bringing more ${r}.`, wait: r }; const h = home(), f = r === 'food' && !known('food', h.x + 2, h.y + 2, 22), fr = f && G.blds.find(b => !b.o && b.type === 'field' && b.prog >= 1); if (fr && !G.R.work.get(fr.id)) return mk() ? { say: `You need more food. ${tapW()} your Field to work on it.`, at: spot(fr, .4) } : { say: `You need more food. ${tapW()} a Maker first.`, at: spot(aMaker(), 1.5) };
+  if (f && G.P[0].res.reed >= B.field.cost.reed) return raise('field', 'The figs are gone. A Field gives food forever.')(); const x = fetch_(r, 2, WHERE[r], `You need more ${r}.`)(); return x;
+};
+let spotKey = '', spotAt = null; function freeSpot(k) { // a clear patch to point at: a Storehouse beside goods, the rest near home
+  const key = k + G.blds.length + G.nodes.length; if (key === spotKey) return spotAt; spotKey = key; spotAt = null; const h = home(), d = B[k], n = k === 'store' && known('reed', h.x + 2, h.y + 2, 24), c = n ? [n.x, n.y] : [h.x + 2, h.y + 5]; let bd = 1e9;
+  for (let y = -14; y <= 14; y++) for (let x = -14; x <= 14; x++) { const X = Math.round(c[0] - d.s / 2) + x, Y = Math.round(c[1] - d.s / 2) + y, q = Math.hypot(x, y) + (n ? Math.hypot(X - h.x - 2, Y - h.y - 2) * .25 : 0); if (q < bd && S.canPlace(G, k, X, Y, 0) && (n || !G.blds.some(b => S.dBox(X + d.s / 2, Y + d.s / 2, S.boxOf(b)) < d.s / 2 + .8))) { bd = q; spotAt = [X + d.s / 2, .1, Y + d.s / 2]; } } return spotAt; }
+const waitFor = (b, then) => building(b) ? { say: `Your new ${B[b.type].name} is being built. ${then}`, at: spot(b) } : mk() ? { say: `Nobody is building your ${B[b.type].name}. ${tapW()} it to send your Maker.`, at: spot(b) } : { say: `Nobody is building your ${B[b.type].name}. ${tapW()} a Maker first.`, at: spot(aMaker(), 1.5) };
+const raise = (k, why) => () => { const d = B[k], r = short(d.cost); if (mode && mode.k === 'place' && mode.type === k) return touch ? { say: 'Drag it to a free spot, then press “Build here”.', el: 'hintOk', m: 1 } : { say: 'Here is a free spot. Click there to build, or choose another.', at: freeSpot(k), m: 1 }; if (r) return lacking(r, d.cost, why); if (!mk()) { const m = aMaker(); return { say: `${why} ${tapW()} a Maker first.`, at: m && spot(m, 1.5) }; } return { say: `Now press “${d.name}”.`, btn: d.name }; };
+const from = (k, label, c, say, more) => () => { const b = bld(k); if (!b) return raise(k, `You need a ${B[k].name}.`)(); const r = short(c); if (b.prog < 1) return waitFor(b, 'It takes a moment.'); if (r) return lacking(r, c, say); if (k !== 'hearth' || label === 'Maker') { const [n, room] = S.pops(G, 0); const site = G.blds.find(b => !b.o && b.type === 'hut' && b.prog < 1); if (n >= room && site) return waitFor(site, 'Then there is room for more people.'); if (n >= room) return raise('hut', 'You are out of room for more people.')(); } if (!chose(e => e === b)) return { say: `${say} ${tapW()} your ${B[k].name}${k === 'hearth' ? ', the big dome' : ''}.`, at: spot(b, B[k].s) }; return { say: more, btn: label }; };
+const costTxt = c => Object.keys(c).map(r => c[r] + ' ' + r).join(' and '), queued = (k, id) => G.blds.reduce((n, b) => n + (b.o ? 0 : b.q.filter(q => q.k === k && (!id || q.id === id)).length), 0), army = () => G.units.filter(u => !u.o && u.type !== 'maker').length;
+const need = () => S.LEVELS[G.level].calm ? 10 : 20;
+const GOALS = [
+  [() => { const m = aMaker(); return { say: `These little people are your workers, called Makers. ${dbl()} one to choose them all.`, at: m && spot(m, 1.5) }; }, () => mk() || on('food') || G.P[0].got > 5],
+  [() => { const m = aMaker(), h = home(), n = known('food', h.x + 2, h.y + 2); return mk() ? { say: `Good. Now ${tapW().toLowerCase()} the fig bushes to send them for food.`, at: n && spot(n) } : { say: `${dbl()} a Maker to choose them all.`, at: m && spot(m, 1.5) }; }, () => on('food') || G.P[0].got > 5],
+  [() => ({ say: 'They pick figs and carry them to your Hearth, the big dome. Nothing to do: watch the Food number at the top go up.', at: spot(home(), 4) }), () => G.P[0].got > 5],
+  [from('hearth', 'Maker', { food: 50 }, 'More workers means more of everything.', 'Press “Maker” 3 times. Each one costs 50 food.'), () => makers().length + queued('u', 'maker') >= 7],
+  [fetch_('reed', 2, 'tall reeds', 'Reed is for building.'), () => on('reed') > 0 || G.blds.some(b => !b.o && b.type !== 'hearth')],
+  [raise('hut', 'A Hut makes room for 6 more people.'), () => !!bld('hut')],
+  [fetch_('clay', 2, 'clay mounds', 'Clay is for walls and stronger buildings.'), () => on('clay') > 0 || G.P[0].res.clay > 150 || G.P[0].age > 0],
+  [raise('store', 'A Storehouse beside the reeds or clay saves your Makers the long walk home.'), () => !!bld('store')],
+  [raise('field', 'Figs run out. A Field gives food forever, with one Maker on each.'), () => !!bld('field')],
+  [raise('yard', 'Time for soldiers. They come from a Drill yard.'), () => !!bld('yard')],
+  [from('yard', 'Pike', { food: 50, reed: 25 }, 'Train soldiers to guard your home.', 'Press “Pike” until you have 5 soldiers.'), () => army() + queued('u', 'pike') + queued('u', 'slinger') >= 5],
+  [from('hearth', 'Brick Age', S.AGES[1].cost, 'The Brick Age unlocks better buildings and soldiers.', 'Press “Brick Age”.'), () => G.P[0].age > 0 || queued('a') > 0],
+  [() => from('yard', 'Pike', { food: 50, reed: 25 }, `Build your army up to ${need()} soldiers. You have ${army()}.`, `You have ${army()} of ${need()} soldiers. Keep pressing “Pike”.`)(), () => army() >= need()],
+  [() => { const l = G.units.filter(u => !u.o && u.type !== 'maker'), b = G.blds.filter(b => b.o && b.type === 'hearth').sort((p, q) => Math.hypot(p.x - cam.x, p.y - cam.z) - Math.hypot(q.x - cam.x, q.y - cam.z))[0], busy = l.filter(u => u.ord && (u.ord.t === 'amove' || u.ord.t === 'atk')); if (!l.length) return from('yard', 'Pike', { food: 50, reed: 25 }, 'You need more soldiers.', 'Press “Pike” to train more soldiers.')();
+    if (mode && mode.k === 'amove') return { say: `Now ${tapW().toLowerCase()} your rival’s home, where the arrow points.`, at: b && spot(b, 3), m: 1 }; if (busy.length * 2 > l.length) return { say: 'Your soldiers are on their way. They fight whatever they meet. Break the big dome to win.', at: spot(busy[0], 1.6) };
+    return chosen().filter(e => !e.o && e.k === 'u' && e.type !== 'maker').length * 2 > l.length ? { say: 'Now press “Attack-march”.', btn: 'Attack-march' } : { say: 'You win by breaking the rival’s Hearth. Press the soldier button to choose your army.', el: 'qArmy' }; }, () => G.P.some(p => p.dead)],
+];
+let step = null, lit_ = null, shown = ''; const pt = $('point');
+function guide() {
+  while (goalI < GOALS.length && GOALS[goalI][1]()) { goalI++; if (goalI > 1) sfx('goal'); } const show = tips && goalI < GOALS.length; if ($('goal').hidden === show) $('goal').hidden = !show;
+  step = show ? GOALS[goalI][0]() : null; if (step && mode && !step.m) step = { say: 'You are placing something. Finish it, or press “Cancel” to go on.', el: 'hintNo' }; if (step) { text('goalN', `Step ${goalI + 1} of ${GOALS.length}`); text('goalT', step.say); }
+}
+function light() { // ring the button to press; it may have been redrawn
+  const el = !step ? null : step.el ? $(step.el) : step.btn ? [...$('acts').children].find(b => b.dataset.l === step.btn) : step.wait ? document.querySelector(`#top [data-r=${step.wait}]`) : null; if (el === lit_) return; if (lit_) lit_.classList.remove('tip'); lit_ = el; if (!el) return; el.classList.add('tip'); if (step.btn) { const a = $('acts'); if (el.offsetLeft < a.scrollLeft || el.offsetLeft + el.offsetWidth > a.scrollLeft + a.clientWidth) a.scrollLeft = el.offsetLeft - 20; }
+}
+function aim() { // the bouncing arrow; at the edge it turns to show the way
+  const a = step && step.at; if (!a || demo || paused) { pt.hidden = true; return; } let [x, y] = toScreen(...a); const lo = $('goal').offsetTop + $('goal').offsetHeight + 56, hi = VH - ($('panel').hidden ? 0 : $('panel').offsetHeight) - ($('hint').hidden ? 0 : $('hint').offsetHeight + 30) - 18, off = x < 30 || x > VW - 30 || y < lo - 40 || y > hi || document.elementFromPoint(x, y) !== gl, X = clamp(x, 44, VW - 80), Y = clamp(y, Math.min(lo, hi), hi);
+  const id = goalI + step.say.replace(/\d+/g, '') + $('panel').hidden + $('hint').hidden; if (shown !== id && !drag && !pinch) { shown = id; if (off || y < lo) { const c = toGround(VW / 2, VH / 2), d = toGround(VW / 2, (lo + hi) / 2); look(a[0], a[2] + c[1] - d[1]); } } // bring each new target into view, once
+  pt.hidden = false; pt.style.transform = `translate(${off ? X : x}px,${off ? Y : y}px) rotate(${off ? Math.atan2(y - Y, x - X) * 57.3 - 90 : 0}deg)`;
+}
 function hud() {
   const P = G.P[0]; for (const r of RES) text('r-' + r, String(Math.floor(P.res[r]))); const [n, c] = S.pops(G, 0); text('r-pop', n + '/' + c); $('r-pop').classList.toggle('short', n >= c); text('age', AGES[P.age].name);
   const k = idle().length; if (last.idle !== k) { last.idle = k; $('qIdle').innerHTML = `<img alt="" src="${pics.maker}">${k ? `<b>${k}</b>` : ''}`; }
-  while (goalI < GOALS.length && GOALS[goalI][1]()) { goalI++; if (goalI > 1) sfx('goal'); } if (goalI < GOALS.length) text('goalT', typeof GOALS[goalI][0] === 'string' ? GOALS[goalI][0] : GOALS[goalI][0]()); $('goal').hidden = goalI >= GOALS.length || store.get('goals') === 'off';
+  guide();
 }
-$('goalX').onclick = () => { store.set('goals', 'off'); $('goal').hidden = true; };
+const setTips = v => { tips = v; store.set('tips', v ? 'on' : 'off'); if (!v) { step = null; light(); } };
+$('goalX').onclick = () => { setTips(false); toast('Guide hidden. Turn it back on in the menu.'); seg('oTip', ...TIPSEG); }; $('goalGo').onclick = () => { shown = ''; };
 function toast(t, bad, at) { const box = $('toast'); for (const c of box.children) if (c.textContent === t) c.remove(); const e = document.createElement(at ? 'button' : 'div'); e.textContent = t; if (bad) e.className = 'bad'; if (at) e.onclick = () => look(at.x, at.y); box.append(e); while (box.children.length > 3) box.firstChild.remove(); setTimeout(() => e.remove(), bad ? 5000 : 2600); }
 
 /* ---------- what the rules report back ---------- */
@@ -317,7 +397,7 @@ function events() {
     else if (e.t === 'work') { if (near) { puff(e.x, .5, e.y, cargo[e.r], 2, .8, .09); if (Math.random() < .35) sfx('chip'); } } else if (e.t === 'boom') { if (near) { flame(e.x, .3, e.y, 16, .9, .7, 1.6, 3.4); flame(e.x, .3, e.y, 12, .1, 1.1, 3.2, 5, 6); haze(e.x, .4, e.y, 8, '#3a302e', 1, 1.9, .9, 1.6, .55); puff(e.x, .4, e.y, '#5a4038', 8, 2.6, .16, 2.8); sfx('crash'); } }
     else if (e.t === 'blow') { if (near) sfx('hit'); } else if (e.t === 'shoot') { if (near) sfx('throw'); }
     else if (e.t === 'built') { if (near && !B[e.e.type].line) { flame(e.x, .5, e.y, 14, .09, 1.1, 3, 3.4, 4); haze(e.x, .2, e.y, 6, '#e6c79c', .9, 1.2, .3, 2, .4); } if (!e.o && !demo) { sfx(B[e.e.type].line ? 'chip' : 'built'); if (e.e.type === 'great') toast('The Great Kiln is lit. Guard it for 4 minutes.'); } if (e.o && e.e.type === 'great') toast('A rival has lit a Great Kiln', true, e); }
-    else if (demo) continue; else if (e.t === 'trained') { if (!e.o) sfx('trained'); } else if (e.t === 'tech') { if (!e.o) { toast(T[e.id].name + ' is ready'); sfx('built'); } }
+    else if (demo) continue; else if (e.t === 'stored') { if (!e.o) { if (near) { const f = floats.find(f => f.r === e.r && f.l < .5 && Math.hypot(f.x - e.x, f.y - e.y) < 3); if (f) { f.n += e.n; f.l = 0; f.t = '+' + f.n + ' ' + e.r; } else floats.push({ x: e.x, y: e.y, l: 0, n: e.n, r: e.r, t: '+' + e.n + ' ' + e.r }); } const c = $('r-' + e.r).closest('.res'); c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); } } else if (e.t === 'trained') { if (!e.o) sfx('trained'); } else if (e.t === 'tech') { if (!e.o) { toast(T[e.id].name + ' is ready'); sfx('built'); } }
     else if (e.t === 'age') { toast(e.o ? Art.TEAMS[e.o].name + ' has reached the ' + AGES[e.age].name : 'Your people have reached the ' + AGES[e.age].name); if (!e.o) { sfx('age'); panelKey = ''; } } else if (e.t === 'out') { if (e.o) toast(Art.TEAMS[e.o].name + ' has fallen'); }
   }
 }
@@ -334,11 +414,11 @@ function music(dt) { if (!sound || !ac || ac.state !== 'running' || paused) retu
 /* ---------- screens ---------- */
 const seg = (id, names, get, set) => { const paint = () => { $(id).innerHTML = names.map((n, i) => `<button aria-pressed="${get() === i}" data-i="${i}">${n}</button>`).join(''); }; $(id).onclick = e => { const b = e.target.closest('button'); if (b) { wake(); set(+b.dataset.i); paint(); sfx('pick'); } }; paint(); };
 const note = () => { $('oNote').textContent = S.LEVELS[opt.level].desc; };
-seg('oRiv', ['One', 'Two', 'Three'], () => opt.rivals - 1, i => { opt.rivals = i + 1; store.set('rivals', opt.rivals); }); seg('oLev', S.LEVELS.map(l => l.name), () => opt.level, i => { opt.level = i; store.set('level', i); note(); }); note();
+seg('oRiv', ['One', 'Two', 'Three'], () => opt.rivals - 1, i => { opt.rivals = i + 1; store.set('rivals', opt.rivals); }); const LV = [3, 0, 1, 2]; seg('oLev', LV.map(i => S.LEVELS[i].name), () => LV.indexOf(opt.level), i => { opt.level = LV[i]; store.set('level', opt.level); note(); }); note();
 const SP = [1, 1.5, 2]; seg('oSpd', ['Normal', 'Fast', 'Double'], () => SP.indexOf(speed), i => { speed = SP[i]; store.set('speed', speed); }); seg('oSnd', ['On', 'Off'], () => sound ? 0 : 1, i => { sound = !i; store.set('sound', sound ? 'on' : 'off'); if (sound) wake(); else if (ac) ac.suspend(); });
-const GF = ['auto', 'high', 'light']; seg('oGfx', ['Auto', 'Best', 'Light'], () => GF.indexOf(gfx), i => { gfx = GF[i]; store.set('gfx', gfx); applyGfx(); });
+const GF = ['auto', 'high', 'light']; const TIPSEG = [['On', 'Off'], () => tips ? 0 : 1, i => setTips(!i)]; seg('oTip', ...TIPSEG); seg('oAuto', ['Find work', 'Wait for me'], () => auto ? 0 : 1, i => { auto = !i; store.set('auto', auto ? 'on' : 'off'); }); seg('oGfx', ['Auto', 'Best', 'Light'], () => GF.indexOf(gfx), i => { gfx = GF[i]; store.set('gfx', gfx); applyGfx(); });
 const stats = () => { const P = G.P[0]; return [[time(G.tick * DT), 'time played'], [Math.floor(P.got), 'goods gathered'], [P.broke, 'rival people broken'], [P.lost, 'people lost']].map(([b, t]) => `<div><b>${b}</b>${t}</div>`).join(''); };
-function begin(g, d) { G = g; demo = d; sel = []; mode = null; drag = null; bits = []; marks = []; pings = []; groups = {}; goalI = 0; alarmAt = -999; acc = 0; ended = false; panelKey = ''; for (const k in last) delete last[k]; $('hint').hidden = true; $('toast').textContent = ''; build(); const h = G.blds.find(b => !b.o && b.type === 'hearth') || G.blds[0]; look(h.x + 2, h.y + (d ? 2 : 3)); cam.td = d ? (VW > 760 ? 21 : 24) : VW < 760 ? 24 : 25; Object.assign(cam, { x: cam.tx, z: cam.tz, d: cam.td }); for (const i of ['title', 'pause', 'end', 'how']) $(i).hidden = true; $('hud').hidden = d; $('title').hidden = !d; paused = false; if (d) { let s = null; try { s = JSON.parse(store.get('save')); } catch { /* unreadable */ } $('cont').hidden = !s; } size(); }
+function begin(g, d) { G = g; demo = d; sel = []; mode = null; drag = null; bits = []; marks = []; pings = []; groups = {}; goalI = 0; floats = []; idleFor.clear(); step = null; shown = ''; alarmAt = -999; acc = 0; ended = false; panelKey = ''; for (const k in last) delete last[k]; $('hint').hidden = true; $('toast').textContent = ''; build(); const h = G.blds.find(b => !b.o && b.type === 'hearth') || G.blds[0]; look(h.x + 2, h.y + (d ? 2 : 3)); cam.td = d ? (VW > 760 ? 21 : 24) : VW < 760 ? 24 : 25; Object.assign(cam, { x: cam.tx, z: cam.tz, d: cam.td }); for (const i of ['title', 'pause', 'end', 'how']) $(i).hidden = true; $('hud').hidden = d; $('title').hidden = !d; paused = false; if (d) { let s = null; try { s = JSON.parse(store.get('save')); } catch { /* unreadable */ } $('cont').hidden = !s; } size(); }
 function showcase() { // the village behind the title
   const g = S.newGame({ rivals: 1, level: 1, seed: 41 }), P = g.P[0]; P.ai = true; P.age = 2; P.res = { food: 9e4, reed: 9e4, clay: 9e4, copper: 9e4 }; const [sx, sy] = g.starts[0]; let r = 7; const rnd = () => (r = r * 16807 % 2147483647) / 2147483647;
   for (const k of ['yard', 'works', 'glazery', 'pen', 'hut', 'hut', 'hut', 'tower', 'field', 'field', 'field', 'hut', 'store']) for (let t = 0; t < 300; t++) { const a = rnd() * 6.283, q = 4.3 + rnd() * (3 + t / 40), x = Math.round(sx + Math.cos(a) * q - 1), y = Math.round(sy + Math.sin(a) * q - 1); if (S.canPlace(g, k, x, y, 1)) { const b = S.addB(g, k, 0, x, y, true); b.seen = true; break; } }
@@ -350,8 +430,24 @@ function pauseGame() { if (demo || G.over) return; paused = true; $('pStats').in
 function finish() { store.set('save', null); paused = true; $('eT').textContent = G.over.win ? 'Your fire burns on' : 'Your fire has gone out'; $('eW').textContent = G.over.why; $('eStats').innerHTML = stats(); $('end').hidden = false; sfx(G.over.win ? 'win' : 'lose'); }
 const fresh = () => { wake(); begin(S.newGame({ ...opt }), false); persist(); };
 $('start').onclick = $('again').onclick = fresh; $('cont').onclick = () => { wake(); try { begin(S.load(JSON.parse(store.get('save'))), false); } catch { store.set('save', null); $('cont').hidden = true; } };
-$('menuB').onclick = pauseGame; $('resume').onclick = resume; $('quit').onclick = () => { persist(); begin(showcase(), true); }; $('home').onclick = () => begin(showcase(), true); $('howB').onclick = $('howP').onclick = () => { $('how').hidden = false; }; $('howX').onclick = () => { $('how').hidden = true; };
+$('menuB').onclick = pauseGame; $('resume').onclick = resume; $('quit').onclick = () => { persist(); begin(showcase(), true); }; $('home').onclick = () => begin(showcase(), true); let held = false; const openHow = () => { how(0); $('how').hidden = false; $('how').scrollTop = 0; }, shutHow = () => { $('how').hidden = true; if (held) { held = false; paused = false; } };
+$('howB').onclick = $('howP').onclick = openHow; $('helpB').onclick = () => { if (demo || G.over || paused) return; paused = held = true; persist(); openHow(); }; $('howX').onclick = $('howC').onclick = shutHow;
 addEventListener('visibilitychange', () => { if (document.hidden) { persist(); if (!demo && G && !G.over && !paused) pauseGame(); } }); addEventListener('pagehide', persist); addEventListener('resize', size);
+
+/* ---------- how to play ---------- */
+const HOW = ['Start', 'Goods', 'Buildings', 'People', 'Controls'], card = (pic, name, body, cost) => `<div>${pic}<div><b>${name}</b>${body}${cost ? `<span class="c">${RES.filter(r => cost[r]).map(r => `<span>${svg(r)}${cost[r]} ${r}</span>`).join('')}</span>` : ''}</div></div>`, im = k => `<img alt="" src="${pics[k]}">`;
+const HOWTO = [
+  () => `<p><b>The idea:</b> your workers gather goods. Goods pay for buildings and soldiers. Soldiers break the rival’s Hearth, and you win.</p><ol>
+<li><span><b>Choose your Makers.</b> ${dbl()} one of the little workers to choose them all.</span></li><li><span><b>${tapW()} what you want them to gather:</b> fig bushes, reeds, clay or copper. They work and carry it home by themselves, again and again.</span></li>
+<li><span><b>Make more Makers.</b> ${tapW()} your Hearth, the big dome, then “Maker”.</span></li><li><span><b>Build.</b> ${tapW()} a Maker, choose a building, then choose a free spot. Start with a Hut for more room.</span></li>
+<li><span><b>Train soldiers</b> at a Drill yard, choose them, then ${tapW().toLowerCase()} a rival to attack.</span></li></ol>
+<h3>If something seems stuck</h3><p><b>How do I store goods?</b> You don’t have to. Makers carry them to the Hearth or a Storehouse, and the numbers at the top go up.</p><p><b>My Makers stand still.</b> They have no job. ${tapW()} some reeds or figs, then “Send 2”. Left alone, they find work after a few seconds.</p><p><b>A button is dim.</b> You are short of goods, room or an age. Press it to see which.</p><p><b>I can’t make more people.</b> You are out of room. Build a Hut.</p><p>You can also win by finishing a Great Kiln and guarding it for 4 minutes.</p>`,
+  () => `<p>${tapW()} a number at the top of the screen to be shown where to get more.</p><div class="list">${[['food', 'Food', 'From fig bushes, then from Fields when the figs run out. Pays for people and new ages.'], ['reed', 'Reed', 'From the tall reeds. Pays for most buildings, Pikes and Slingers.'], ['clay', 'Clay', 'From the orange mounds. Pays for walls, towers and later buildings.'], ['copper', 'Copper', 'From grey rocks with orange lumps. Pays for riders, better weapons and the last age.'], ['pop', 'People', 'How many you have, and how many you have room for. Each Hut adds 6, up to 80.']].map(([k, n, t]) => card(svg(k), n, t)).join('')}</div><p><b>Work goes faster</b> when the walk is short, so build a Storehouse right beside the reeds, clay or copper.</p>`,
+  () => `<p>${tapW()} a Maker to see what you can build. Later ages unlock more.</p>` + AGES.map((a, i) => `<h3>${a.name}</h3><div class="list">${Object.keys(B).filter(k => B[k].age === i).map(k => card(im(k), B[k].name, B[k].desc, B[k].cost)).join('')}</div>`).join('') + `<p><b>Walls:</b> choose a Maker, press Wall, then drag along the ground. ${tapW()} a wall and choose “Make a gate” so your own people can pass.</p>`,
+  () => `<div class="list">${Object.keys(U).map(k => card(im(k), U[k].name, U[k].desc + ' From the ' + B[Object.keys(B).find(b => (B[b].train || []).includes(k))].name + '.', U[k].cost)).join('')}</div><h3>Who beats whom</h3><div class="beats">${[['pike', 'rider'], ['rider', 'slinger'], ['slinger', 'pike'], ['cart', 'yard']].map(([a, b]) => `<div>${im(a)}beats${im(b)}${b === 'yard' ? 'Buildings' : U[b].name + 's'}</div>`).join('')}</div>`,
+  () => { const ph = [['Tap', 'Choose someone, then tap where to go, gather or attack'], ['Double tap', 'Choose everyone of that kind in view'], ['Drag', 'Move the view'], ['Pinch', 'Zoom'], ['Hold, then drag', 'Draw a box round people'], ['Soldier button', 'Choose your whole army'], ['Worker button', 'Find a Maker with nothing to do']], lap = [['Click', 'Choose someone, then click what to gather, build or attack'], ['Right-click', 'Walk there. On a trackpad, click with two fingers'], ['Double click', 'Choose everyone of that kind in view'], ['Drag', 'Draw a box round people'], ['W A S D or arrows', 'Move the view'], ['Scroll', 'Zoom'], ['H', 'Go to your Hearth'], ['.', 'Next Maker with nothing to do'], ['N', 'Choose your whole army'], ['P', 'Pause'], ['Shift + 1 to 9', 'Save a group. The number alone calls it back']]; const dl = (t, l) => `<h3>${t}</h3><dl class="keys">${l.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`; return touch ? dl('On a phone', ph) + dl('On a laptop', lap) : dl('On a laptop', lap) + dl('On a phone', ph); },
+];
+let howI = 0; function how(i) { howI = i; $('howBody').innerHTML = HOWTO[i](); seg('howTabs', HOW, () => howI, how); }
 
 /* ---------- the loop ---------- */
 let ended = false, acc = 0, then = 0, slow = 0, frames = 0, t1 = 0, t2 = 0, t3 = 0, t4 = 0;
@@ -359,17 +455,17 @@ function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(.1, (now - then) / 1000 || 0); then = now; if (!paused) clock += dt;
   if (!paused && !G.over) { acc += dt * (demo ? 1 : speed); let n = 0; while (acc >= DT && n++ < 6) { S.tick(G); acc -= DT; } if (n > 6) acc = 0; events(); }
   if (G.over && !ended) { ended = true; if (demo) begin(showcase(), true); else finish(); }
-  if (demo) { if (!calm) cam.tx = G.starts[0][0] + Math.sin(clock * .12) * 1.6; } else if (!paused) keyPan(dt); setCam(dt); music(dt);
-  if ((t1 += dt) > .08) { t1 = 0; let ch = false; for (let i = 0; i < G.N * G.N; i++) { const g = fogGoal(i), c = fogNow[i * 4]; if (c !== g) { fogNow[i * 4] = Math.abs(g - c) < 34 ? g : c + Math.sign(g - c) * 34; ch = true; } } if (ch) fogTex.needsUpdate = true; if (!demo) { hud(); panel(); } }
+  if (demo) { if (!calm) cam.tx = G.starts[0][0] + Math.sin(clock * .12) * 1.6; } else if (!paused) keyPan(dt); setCam(dt); music(dt); if (floats.length) { for (const f of floats) f.l += dt * .6; floats = floats.filter(f => f.l < 1); }
+  if ((t1 += dt) > .08) { t1 = 0; let ch = false; for (let i = 0; i < G.N * G.N; i++) { const g = fogGoal(i), c = fogNow[i * 4]; if (c !== g) { fogNow[i * 4] = Math.abs(g - c) < 34 ? g : c + Math.sign(g - c) * 34; ch = true; } } if (ch) fogTex.needsUpdate = true; if (!demo) { hud(); panel(); light(); } if (!demo && !paused && (autoT += .08) > 1) { findWork(autoT); autoT = 0; } }
   if ((t4 += dt) > .3 && !paused) { t4 = 0; tread(); } if ((t2 += dt) > .16 && !demo) { t2 = 0; drawMini(); } if ((t3 += dt) > 15) { t3 = 0; if (!paused) persist(); }
-  draw(clamp(acc / DT, 0, 1), dt);
+  draw(clamp(acc / DT, 0, 1), dt); aim();
   if (!document.hidden && dt > 0 && gfx === 'auto' && clock > 2) { slow += dt; if (++frames >= 45 || slow > 2) { const f = slow / frames; slow = frames = 0; if (f > .032 && tier < TIERS.length - 1) { setTier(tier + (f > .06 ? 2 : 1)); store.set('tier', tier); } } } // drop detail on slow devices
 }
 function boot(d) {
-  pics = Art.icons(); $('qArmy').innerHTML = `<img alt="" src="${pics.pike}">`; $('beats').innerHTML = [['pike', 'rider'], ['rider', 'slinger'], ['slinger', 'pike'], ['cart', 'yard']].map(([a, b]) => `<div><img alt="" src="${pics[a]}">beats<img alt="" src="${pics[b]}">${b === 'yard' ? 'Buildings' : U[b].name + 's'}</div>`).join('');
+  pics = Art.icons(); $('qArmy').innerHTML = `<img alt="" src="${pics.pike}">`;
   let g = null; if (d && d.save) try { g = S.load(d.save); } catch { /* an older save */ } if (g) begin(g, false); else begin(showcase(), true); applyGfx(); $('wait').remove(); requestAnimationFrame(frame);
 }
 const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => G && !demo && !G.over ? { save: S.save(G) } : {});
-window.Kiln = { ren, Art, get tier() { return tier; }, setTier, setPost, get G() { return G; }, get sel() { return sel; }, choose, look, cam, toScreen, begin, S, startPlace, get mode() { return mode; } };
+window.Kiln = { pick, ren, Art, get step() { return step; }, get goal() { return goalI; }, get tier() { return tier; }, setTier, setPost, get G() { return G; }, get sel() { return sel; }, choose, look, cam, toScreen, begin, S, startPlace, get mode() { return mode; } };
 if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
 }

@@ -23,11 +23,15 @@ h2{font-size:26px}p{margin:0}
 /* in play */
 #hud{position:absolute;inset:0;pointer-events:none}#hud>*{pointer-events:auto}
 #top{position:absolute;left:0;right:0;top:0;height:46px;display:flex;align-items:center;gap:4px;padding:0 4px 0 10px;background:var(--fired)}
-#top>span{display:flex;align-items:center;gap:4px;flex:1 1 0;max-width:104px;font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#top .res{display:flex;align-items:center;gap:6px;flex:1 1 0;max-width:112px;height:46px;font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:left}#top .res span{display:grid;line-height:1.02}#top .res b{font-weight:700;transform-origin:0 60%}#top .res small{font-size:11.5px;font-weight:500;color:var(--sand)}#top .res.bump b{animation:bump .5s}
+@keyframes bump{30%{transform:scale(1.35);color:var(--sun)}}
 #top .short{color:var(--bad)}#top #age{max-width:none;flex:0 0 auto;margin-left:auto;color:var(--sun);padding-right:8px}
-#menuB{width:44px;height:44px;display:grid;place-items:center;flex:none;margin-left:auto}#age+#menuB{margin-left:0}
-#goal{position:absolute;left:50%;top:54px;transform:translateX(-50%);background:var(--sun);color:var(--ink);border-radius:12px;padding:5px 6px 5px 14px;display:flex;align-items:center;gap:6px;max-width:min(440px,calc(100% - 252px));font-size:15px;line-height:1.2}
-#goal button{width:32px;height:32px;flex:none;display:grid;place-items:center}
+.tb{width:40px;height:44px;display:grid;place-items:center;flex:none;font-size:23px;font-weight:700}#helpB{color:var(--sun)}
+#goal{position:absolute;left:50%;top:54px;transform:translateX(-50%);background:var(--sun);color:var(--ink);border-radius:14px;display:flex;align-items:flex-start;width:max-content;max-width:min(500px,calc(100% - 252px));font-size:16px;line-height:1.22}
+#goalGo{text-align:left;padding:7px 0 9px 14px}#goalGo small{display:block;font-size:13px;opacity:.78}#goalX{width:40px;height:40px;flex:none;display:grid;place-items:center}
+#point{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none!important}#point svg{position:absolute;left:-20px;top:-48px;transform-origin:50% 100%;animation:bob .8s ease-in-out infinite alternate}@keyframes bob{to{translate:0 -12px}}
+.tip{outline:4px solid var(--sun);outline-offset:1px;animation:glow .8s ease-in-out infinite alternate}@keyframes glow{to{outline-color:#fff0d4;outline-offset:4px}}
+@media(prefers-reduced-motion:reduce){#point svg,.tip,#top .res.bump b{animation:none}}
 #mini{position:absolute;left:8px;bottom:8px;width:184px;height:184px;border-radius:14px;border:5px solid var(--fired);background:#0a2c33;touch-action:none}
 #quick{position:absolute;right:8px;bottom:8px;display:grid;gap:8px}
 #quick button{position:relative;width:54px;height:54px;border-radius:16px;background:var(--fired);display:grid;place-items:center}
@@ -48,21 +52,21 @@ h2{font-size:26px}p{margin:0}
 #acts .c{display:flex;flex-wrap:wrap;justify-content:center;gap:0 5px;margin-top:3px;color:var(--cream);min-height:16px}#acts .c span{display:flex;align-items:center;gap:2px}#acts .c svg{width:14px;height:14px}#acts .c .short{color:#ffb3a0}
 #acts button.no{background:var(--fired2)}#acts button.no img,#acts button.no .g{opacity:.5}
 #acts kbd{position:absolute;left:5px;top:3px;font:700 13px 'Baloo 2',sans-serif;color:var(--sand)}
-#hint{position:absolute;left:50%;transform:translateX(-50%);bottom:212px;background:var(--fired);border-radius:16px;padding:8px 8px 8px 16px;display:flex;gap:8px;align-items:center;max-width:calc(100% - 24px)}
+#hint{position:absolute;left:50%;transform:translateX(-50%);bottom:24px;background:var(--fired);border-radius:16px;padding:8px 8px 8px 16px;display:flex;gap:8px;align-items:center;max-width:calc(100% - 24px)}
 .btn{min-height:46px;padding:0 18px;border-radius:14px;background:var(--glaze);font-size:17px;white-space:nowrap}.btn.go{background:var(--sun);color:var(--ink)}.btn:disabled{opacity:.45}
 #toast{position:absolute;left:50%;top:104px;transform:translateX(-50%);display:grid;gap:6px;justify-items:center;width:max-content;max-width:calc(100% - 24px);pointer-events:none!important}
 #toast button,#toast div{background:var(--ink);border-radius:12px;padding:7px 14px;font-size:15px;pointer-events:auto}#toast .bad{background:#b3261b}
 .touch kbd{display:none}
 @media(max-width:760px){
- #top{gap:2px;padding-left:8px}#top>span{font-size:14px;gap:2px}#top svg.i{width:17px;height:17px}#top #age{display:none}
+ #top{gap:1px;padding:0 2px 0 7px}#top .res{font-size:14px;gap:3px}#top .res small{font-size:11px}#top .res svg.i{width:16px;height:16px}#top #age{display:none}.tb{width:33px}
  #mini{left:6px;top:52px;bottom:auto;width:108px;height:108px;border-width:4px}
- #goal{left:122px;right:6px;transform:none;top:52px;max-width:none;width:fit-content;font-size:14px}
+ #goal{left:120px;right:6px;transform:none;top:52px;max-width:none;width:auto;font-size:14.5px}#goalGo{flex:1;padding-left:11px}
  #panel{left:0;right:0;bottom:0;width:auto;max-width:none;border-radius:18px 18px 0 0;padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px))}
- #acts{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-8px;padding-inline:8px;touch-action:pan-x}#acts button{flex:none;width:80px}
+ #acts{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:3px -8px 0;padding:5px 8px;touch-action:pan-x}#acts button{flex:none;width:80px}
  #quick{bottom:calc(var(--ph,0px) + 10px)}#hint{bottom:calc(var(--ph,0px) + 14px);width:max-content}#toast{top:168px}
 }
 @media(max-height:480px) and (min-width:560px){
- #mini{width:118px;height:118px;top:52px;bottom:auto}#panel{left:8px;right:70px;max-width:calc(100% - 78px);bottom:4px;padding:5px 8px;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px}#acts{grid-column:1/-1}#queue{margin:0;align-items:center}#queue button{width:38px;height:38px}#queue img{width:34px;height:34px}#who small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#who{min-height:40px}#who>img{width:38px;height:38px}#acts{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-top:4px;touch-action:pan-x}#acts button{flex:none;width:80px}#acts img,#acts .g{width:38px;height:38px}#quick{bottom:6px;gap:5px}#quick button{width:46px;height:46px}#hint{bottom:14px}#goal{left:134px;transform:none}#top #age{display:flex}
+ #mini{width:118px;height:118px;top:52px;bottom:auto}#panel{left:8px;right:70px;max-width:calc(100% - 78px);bottom:4px;padding:5px 8px;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px}#acts{grid-column:1/-1}#queue{margin:0;align-items:center}#queue button{width:38px;height:38px}#queue img{width:34px;height:34px}#who small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#who{min-height:40px}#who>img{width:38px;height:38px}#acts{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -5px;padding:5px;touch-action:pan-x}#acts button{flex:none;width:80px}#acts img,#acts .g{width:38px;height:38px}#quick{bottom:6px;gap:5px}#quick button{width:46px;height:46px}#hint{bottom:14px}#goal{left:134px;transform:none}#top #age{display:flex}
 }
 
 /* title, pause, end */
@@ -78,7 +82,10 @@ fieldset{border:0;padding:0;margin:0}legend{padding:0;margin-bottom:4px;color:va
 .row{display:flex;flex-wrap:wrap;gap:8px}.row .btn{flex:1 1 auto}
 .over{display:grid;place-items:center;background:#0a2c33cc;padding:16px}.over .card{width:min(600px,100%);padding:22px;gap:16px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}.stats div{background:var(--fired2);border-radius:14px;padding:8px 12px;font-size:14px;color:var(--sand)}.stats b{display:block;font-size:26px;line-height:1.1;color:var(--cream)}
-.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px 24px}.how h3{font-size:17px;margin:0 0 2px;color:var(--sun)}.how dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:15px}.how dt{color:var(--sand)}.how dd{margin:0;font-weight:500}
+.howT{display:flex;justify-content:space-between;align-items:center}#howTabs{grid-auto-columns:auto;gap:4px}#howTabs button{font-size:14.5px;padding:0 4px}#howBody{display:grid;gap:12px;align-content:start;min-height:min(430px,52vh);font-weight:500;font-size:16px;line-height:1.4}#howBody h3{font-size:18px;margin:4px 0 -6px;color:var(--sun)}#howBody b{font-weight:700}
+#howBody ol{margin:0;padding:0;list-style:none;counter-reset:n;display:grid;gap:10px}#howBody li{counter-increment:n;display:grid;grid-template-columns:32px 1fr;gap:10px;align-items:start}#howBody li:before{content:counter(n);width:30px;height:30px;border-radius:50%;background:var(--sun);color:var(--ink);display:grid;place-items:center;font-weight:700}
+.list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:8px}.list>div{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:center;background:var(--fired2);border-radius:14px;padding:8px 12px 8px 8px;font-size:15px;line-height:1.3}.list img{width:50px;height:50px}.list>div>svg{width:36px;height:36px;margin:4px}.list b{display:block;font-size:16px}.list .c{display:flex;flex-wrap:wrap;gap:2px 9px;color:var(--sand);font-size:14px}.list .c span{display:flex;gap:3px;align-items:center}.list .c svg{width:15px;height:15px}
+.keys{margin:0;display:grid;grid-template-columns:minmax(110px,auto) 1fr;gap:6px 14px}.keys dt{color:var(--sand)}.keys dd{margin:0}
 .beats{display:flex;flex-wrap:wrap;gap:8px}.beats div{display:flex;align-items:center;background:var(--fired2);border-radius:12px;padding:0 12px 0 4px;font-size:14px}.beats img{width:44px;height:44px}
 @media(max-width:760px){#title{display:block;padding:0}#title>div{min-height:100%;padding:22px 16px 16px;align-content:space-between}#title header{text-align:center;display:grid;justify-items:center;gap:8px}#title .lead{font-size:16px;padding:6px 12px}.card{padding:14px;gap:9px}}
 #title header{display:grid;gap:12px}
@@ -104,8 +111,9 @@ fieldset{border:0;padding:0;margin:0}legend{padding:0;margin-bottom:4px;color:va
 <canvas id="gl" aria-label="The island"></canvas><canvas id="ov"></canvas>
 
 <div id="hud" hidden>
- <div id="top"><span title="Food"><svg class="i"><use href="#food"/></svg><b id="r-food"></b></span><span title="Reed"><svg class="i"><use href="#reed"/></svg><b id="r-reed"></b></span><span title="Clay"><svg class="i"><use href="#clay"/></svg><b id="r-clay"></b></span><span title="Copper"><svg class="i"><use href="#copper"/></svg><b id="r-copper"></b></span><span title="People and room"><svg class="i"><use href="#pop"/></svg><b id="r-pop"></b></span><span id="age"></span><button id="menuB" aria-label="Pause and menu"><svg class="i"><use href="#menu"/></svg></button></div>
- <div id="goal"><span id="goalT"></span><button id="goalX" aria-label="Hide goals"><svg class="i"><use href="#x"/></svg></button></div>
+ <div id="top"><button class="res" data-r="food" title="Food: where to get it"><svg class="i"><use href="#food"/></svg><span><b id="r-food"></b><small>Food</small></span></button><button class="res" data-r="reed" title="Reed: where to get it"><svg class="i"><use href="#reed"/></svg><span><b id="r-reed"></b><small>Reed</small></span></button><button class="res" data-r="clay" title="Clay: where to get it"><svg class="i"><use href="#clay"/></svg><span><b id="r-clay"></b><small>Clay</small></span></button><button class="res" data-r="copper" title="Copper: where to get it"><svg class="i"><use href="#copper"/></svg><span><b id="r-copper"></b><small>Copper</small></span></button><button class="res" data-r="pop" title="People: where to get it"><svg class="i"><use href="#pop"/></svg><span><b id="r-pop"></b><small>People</small></span></button><span id="age"></span><button id="helpB" class="tb" aria-label="How to play">?</button><button id="menuB" class="tb" aria-label="Pause and menu"><svg class="i"><use href="#menu"/></svg></button></div>
+ <div id="goal"><button id="goalGo"><small id="goalN"></small><span id="goalT"></span></button><button id="goalX" aria-label="Hide the guide"><svg class="i"><use href="#x"/></svg></button></div>
+ <div id="point" hidden><svg viewBox="0 0 40 48" width="40" height="48"><path d="M13 3h14v20h10L20 45 3 23h10z" fill="#ffcf45" stroke="#2a120b" stroke-width="4" stroke-linejoin="round"/></svg></div>
  <canvas id="mini" width="192" height="192" aria-label="Small map"></canvas>
  <div id="quick"><button id="qIdle" title="Next idle Maker ( . )" aria-label="Next idle Maker"></button><button id="qArmy" title="Choose the whole army ( N )" aria-label="Choose the whole army"></button><button id="qBox" title="Draw a box to choose units" aria-label="Draw a box to choose units"><svg class="i" style="width:30px;height:30px"><use href="#box"/></svg></button></div>
  <div id="panel" hidden><div id="who"></div><div id="queue"></div><div id="acts"></div></div>
@@ -124,12 +132,10 @@ fieldset{border:0;padding:0;margin:0}legend{padding:0;margin-bottom:4px;color:va
 </div></main>
 <div class="sheet over" id="pause" hidden><div class="card"><h2>Paused</h2><div class="stats" id="pStats"></div>
  <fieldset><legend>Game speed</legend><div class="seg" id="oSpd"></div></fieldset><fieldset><legend>Graphics</legend><div class="seg" id="oGfx"></div></fieldset><fieldset><legend>Sound</legend><div class="seg" id="oSnd"></div></fieldset>
+ <fieldset><legend>Step-by-step guide</legend><div class="seg" id="oTip"></div></fieldset><fieldset><legend>Makers with nothing to do</legend><div class="seg" id="oAuto"></div></fieldset>
  <div class="row"><button class="btn go" id="resume">Keep playing</button><button class="btn" id="howP">How to play</button><button class="btn" id="quit">Save and leave</button></div></div></div>
-<div class="sheet over" id="how" hidden><div class="card" style="width:min(760px,100%)"><h2>How to play</h2>
- <p>Makers gather and build. Drag along the ground to draw walls, then set gates in them: gates open only for you. Drop-offs beside your fig bushes, reeds, clay and copper keep them quick. Advance through three ages at the Hearth to unlock stronger buildings and soldiers. Win by breaking every rival Hearth, or by finishing a Great Kiln and guarding it for 4 minutes.</p>
- <div class="how"><div><h3>On a phone</h3><dl><dt>Drag</dt><dd>Move the view</dd><dt>Pinch</dt><dd>Zoom</dd><dt>Tap</dt><dd>Choose, then tap where to go, gather or attack</dd><dt>Hold, then drag</dt><dd>Draw a box round units</dd><dt>Double tap</dt><dd>Choose all of that kind in view</dd></dl></div>
- <div><h3>On a laptop</h3><dl><dt>Left click, drag</dt><dd>Choose units</dd><dt>Right click</dt><dd>Go, gather, build or attack</dd><dt>W A S D, arrows</dt><dd>Move the view</dd><dt>Scroll</dt><dd>Zoom</dd><dt>Shift + 1 to 9</dt><dd>Save a group; the number alone recalls it</dd><dt>H . N P</dt><dd>Hearth, idle Maker, army, pause</dd></dl></div></div>
- <div class="beats" id="beats"></div><button class="btn go" id="howX">Got it</button></div></div>
+<div class="sheet over" id="how" hidden><div class="card" style="width:min(760px,100%)"><div class="howT"><h2>How to play</h2><button class="tb" id="howC" aria-label="Close"><svg class="i"><use href="#x"/></svg></button></div>
+ <div class="seg" id="howTabs"></div><div id="howBody"></div><button class="btn go" id="howX">Got it</button></div></div>
 <div class="sheet over" id="end" hidden><div class="card"><h2 id="eT"></h2><p id="eW"></p><div class="stats" id="eStats"></div><div class="row"><button class="btn go" id="again">Play another island</button><button class="btn" id="home">Main menu</button></div></div></div>
 <div id="wait">Firing the kiln…</div>
 <script src="three.min.js"></script>
